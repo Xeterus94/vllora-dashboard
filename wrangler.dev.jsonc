@@ -10,5 +10,5 @@
   "migrations": [{ "tag": "password-kdf-v1", "new_sqlite_classes": ["PasswordKdf"] }],
   "d1_databases": [{ "binding": "DB", "database_name": "vllora_backoffice", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "worker/migrations" }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "vllora-media" }],
-  "kv_namespaces": [{ "binding": "BRAND_CACHE", "id": "00000000000000000000000000000000" }]
+  "kv_namespaces": [{ "binding": "BRAND_CACHE", "id": "00000000000000000000000000000000" }, { "binding": "SESSIONS", "id": "00000000000000000000000000000001" }]
 }

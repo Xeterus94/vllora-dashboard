@@ -1,0 +1,50 @@
+# Vllora Studio · Master Agency Hub — minimal Cloudflare config for the Pages /
+# Worker deployment. The repository ships wrangler.jsonc; this file is the same
+# contract in TOML, with the bindings the hub needs (DB, BUCKET, SESSIONS).
+#
+# NOTE the binding name: the hub code reads `env.MEDIA` (the portal's R2 bucket
+# binding). Cloudflare requires one name per binding, so set `BUCKET` as an alias
+# only if your deployment declares both; the simplest is to keep `MEDIA`:
+#   r2_buckets = [{ binding = "MEDIA", bucket_name = "vllora-media" }]
+name = "vllora-dashboard"
+main = "worker/index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+ENVIRONMENT = "production"
+APP_ORIGIN = "https://vllora-dashboard.ionstefan0904.workers.dev"
+MASTER_API_BASE = "https://vllora-dashboard.ionstefan0904.workers.dev"
+VLLORA_OBLIO_SERIES = "FCT"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vllora_backoffice"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "worker/migrations"
+
+[[r2_buckets]]
+binding = "MEDIA" # used as `BUCKET` in the brief; see the note above
+bucket_name = "vllora-media"
+
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[[kv_namespaces]]
+binding = "BRAND_CACHE"
+id = "REPLACE_WITH_BRAND_CACHE_ID"
+
+[[durable_objects.bindings]]
+name = "PASSWORD_KDF"
+class_name = "PasswordKdf"
+
+[[migrations]]
+tag = "password-kdf-v1"
+new_sqlite_classes = ["PasswordKdf"]
+
+# Secrets (never in this file):
+#   wrangler secret put ADMIN_EMAIL
+#   wrangler secret put ADMIN_PASSWORD
+#   wrangler secret put VLLORA_MASTER_SECRET
+#   wrangler secret put VLLORA_OBLIO_EMAIL / VLLORA_OBLIO_SECRET / VLLORA_OBLIO_CIF
+#   wrangler secret put VLLORA_RESEND_KEY / VLLORA_SENDER_EMAIL

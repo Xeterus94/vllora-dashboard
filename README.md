@@ -65,7 +65,7 @@ Testele pornesc un Workerd izolat cu baze efemere; nu porni aplicația separat. 
    ```
 
 2. În `wrangler.jsonc` completează `database_id`. Dacă folosești KV, adaugă `"kv_namespaces": [{"binding":"BRAND_CACHE","id":"ID_UL_TĂU"}]`. Setează `APP_ORIGIN` și `MASTER_API_BASE` la originea HTTPS reală a platformei și configurează domeniul personalizat în Cloudflare (sau adaugă `routes: [{ pattern: "portal.domeniu.ro", custom_domain: true }]` în configurație). Lasă `assets.run_worker_first: true`: fără el, hostname-ul poate să nu fie verificat înainte de servirea shell-ului.
-3. Aplică `npm run db:init` **înainte de deploy**, după backup pentru o bază existentă. Migrațiile numerotate din `worker/migrations/` se aplică în ordine (cele mai recente sunt `0008_user_permissions.sql` (drepturile pe cont) și `0009_site_type.sql` (tipul site-ului)); `worker/schema.sql` este echivalentul pentru o **bază goală**. Pentru o instalare externă care are deja tabele dar nu are istoricul Wrangler, compară schema și aplică doar migrările lipsă (nu rula schema completă peste datele existente).
+3. Aplică `npm run db:init` **înainte de deploy**, după backup pentru o bază existentă. Migrațiile numerotate din `worker/migrations/` se aplică în ordine (cele mai recente sunt `0008_user_permissions.sql` (drepturile pe cont), `0009_site_type.sql` (tipul site-ului) și `0010_agency_hub.sql` (clienți, facturi și alerte pentru agenție)); `worker/schema.sql` este echivalentul pentru o **bază goală**. Pentru o instalare externă care are deja tabele dar nu are istoricul Wrangler, compară schema și aplică doar migrările lipsă (nu rula schema completă peste datele existente).
 4. Configurează secretele cu `npx wrangler secret put NUME` (niciun secret nu se pune în Git):
 
    | Secret | Utilizare |
@@ -158,10 +158,37 @@ curl -X POST https://portal.domeniu.ro/api/collect-event \
 | `/api/auth/{login,me,logout,change-password,forgot-password,reset-password,sessions/revoke-all}` | `/admin/api/auth/...`, cu aceleași operații |
 | `PATCH /api/auth/recovery-email` | — |
 | `/api/admin/{overview,sites,audit}`, `/api/admin/sites/:id/{users,stats,metrics,metrics-key,media,refresh-branding,sync-route}` | `/admin/api/portal/{me,stats,metrics,media}`, `GET/PUT /admin/api/portal/content`, `PATCH /admin/api/portal/site` |
+| `/api/hub/{auth/login,auth/logout,auth/me,overview,clients,invoices,alerts,generate-sso}` | — (`/hub/` doar pe hostname-ul platformei) |
+| `POST /api/public/verify-license` (public, `Authorization: Bearer vllora_live_…`) | — |
 | `/api/admin/users/:id` (PATCH/DELETE), `/api/admin/users/:id/reset-password` (POST) | — |
 | `/track.js`, `POST /api/{collect,collect-event}`, `GET /media/<key>` | `GET /admin/media/<key>` |
 
 Rapoartele acceptă `days=7`, `30`, `90` sau `365`, inclusiv ziua UTC curentă. Actualizarea automată și cronul la **02:15 UTC** nu înlocuiesc verificarea cu trafic real după deploy.
+
+### Vllora Studio · Master Agency Hub (`/hub`)
+
+O consolă separată pentru agenție, pe hostname-ul platformei: clienți, licențe, facturare Oblio și alerte tehnice. Nu depinde de conturile din portalul client (tabelele `users`/`sites`) și are propria sesiune, ca un client suspendat să nu poată închide accesul operatorului.
+
+- **Autentificare** doar cu `ADMIN_EMAIL` + `ADMIN_PASSWORD` (secrete de Worker, nu conturi în D1). Sesiunea stă în KV (`SESSIONS`), cookie `HttpOnly`, `SameSite=Strict`; comparațiile sunt în timp constant, iar rate-limit-ul e pe IP și pe email. Fără sesiune, tot `/api/hub/*` răspunde `401`.
+- **Clienți & site-uri** — tabel cu firmă, domeniu, tip proiect (`ecommerce`/`booking`), stare conexiune (ultimul ping), licență, tarif și acțiuni: **Administrează Site (Super Admin)** (link SSO), **Editează**, **Suspendă/Reactivează** (Kill-Switch) și **Creează site în portal** pentru domeniile care nu au încă tenant.
+- **Licențe** — `vllora_live_<32 hex>`, afișate o dată la creare și apoi doar la cerere (**Arată licența**), pentru că în D1 stau criptate AES-GCM (cheia vine din `VLLORA_MASTER_SECRET`), iar căutarea se face pe un SHA-256. Un dump de bază de date nu oferă licențe funcționale. **Rotește licența** invalidează imediat cheia veche.
+- **Kill-Switch** — suspendarea scrie simultan în `clients.status` și în `sites.status`. Site-ul public află imediat din `POST /api/public/verify-license` (răspuns `{ status: 'suspended' }`, cod 403) și `/admin` se închide prin regula existentă.
+- **SSO** — `POST /api/hub/generate-sso` semnează cu HMAC-SHA256 (Web Crypto) un payload `{ domain, role: 'super_admin', exp }` valabil **60 de secunde** și întoarce `https://{store_domain}/admin?vllora_token=…`. Linkul se răscumpără pe domeniul clientului, într-o singură cerere, înainte de a servi shell-ul, și apoi redirecționează la `/admin/` fără token: linkul nu rămâne în istoric, iar un token de pe alt domeniu sau expirat răspunde `401`.
+- **Facturare & SAGA** — **Emite Factură Acum** creează în Oblio factura de mentenanță pentru fiecare client activ cu tarif, cu `idempotencyKey` pe lună (re-apăsarea nu dublează nimic), salvează PDF-ul în R2 (`agency/{client}/invoices/…`) și trimite emailul prin Resend. Factura se poate descărca din hub doar cu sesiune; **Marchează încasat** înregistrează și încasarea în Oblio, ca exportul SAGA să rămână consistent (dacă Oblio refuză, factura rămâne neîncasată).
+- **Alerte tehnice** — site-urile trimit erorile la verificarea licenței; aceeași eroare nu se dublează (index unic pe `client_id, alert_type` cât timp alerta e deschisă), iar **Marchează Rezolvat** o închide.
+
+Variabile necesare: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `VLLORA_MASTER_SECRET` (minim 32 de caractere), `VLLORA_OBLIO_EMAIL`, `VLLORA_OBLIO_SECRET`, `VLLORA_OBLIO_CIF`, opțional `VLLORA_OBLIO_SERIES` (implicit `FCT`) și `VLLORA_RESEND_KEY` + `VLLORA_SENDER_EMAIL`. Binding-ul KV `SESSIONS` trebuie creat înainte de deploy (`wrangler kv namespace create SESSIONS`). Migrarea tabelelor: `0010_agency_hub.sql`.
+
+Pe site-ul clientului, verificarea licenței se face la pornire (Worker sau Pages Function):
+
+```js
+const response = await fetch('https://portal.vllora.ro/api/public/verify-license', {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${env.VLLORA_LICENSE_KEY}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ errors: [{ type: 'payment_gateway', message: 'timeout' }] }),
+});
+const { status } = await response.json(); // 'active' | 'suspended' | 'unknown'
+```
 
 ### Editorul de conținut (master și client)
 

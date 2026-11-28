@@ -10,6 +10,12 @@ import { PORTAL_ADMIN_PATH } from '../shared/portal-paths';
 import { storedPermissions, type Permission } from '../shared/permissions';
 import { admin } from './admin';
 import { auth, bootstrap, requireRole } from './auth';
+import { hubAlerts } from './hub/alerts';
+import { hubAuth, requireHub } from './hub/auth';
+import { hubBilling } from './hub/billing';
+import { hubClients } from './hub/clients';
+import { hubSso, redeemSso } from './hub/sso';
+import { verifyLicense } from './hub/verify-license';
 import {
   collectTraffic,
   range,
@@ -65,7 +71,10 @@ worker.use('*', async (c, next) => {
   c.set('host', host);
   c.set('tenant', null);
   if (!platformHost(c.env, host)) {
-    if (!mounted) return fail(404, 'Portalul nu există pe această cale.');
+    // The hub's SSO link is redeemed on the client's own hostname; it is the one
+    // API path a tenant may call outside the /admin prefix.
+    if (!mounted && path !== '/api/sso')
+      return fail(404, 'Portalul nu există pe această cale.');
     const tenant = await stmt(
       c.env,
       `${siteSelect} JOIN site_hosts h ON h.site_id=s.id WHERE h.host=? AND s.status!='deleting'`,
@@ -103,6 +112,20 @@ worker.use('*', async (c, next) => {
 api.route('/auth', auth);
 api.post('/bootstrap', bootstrap);
 api.route('/admin', admin);
+// Vllora Studio · Master Agency Hub. The licence check is public (a site calls
+// it with its own key); everything under /hub needs the KV-backed hub session.
+api.post('/public/verify-license', verifyLicense);
+api.route('/hub/auth', hubAuth);
+const hub = new Hono<Bindings>();
+hub.use('*', async (c, next) => {
+  await requireHub(c);
+  await next();
+});
+hub.route('/', hubClients);
+hub.route('/', hubSso);
+hub.route('/', hubBilling);
+hub.route('/', hubAlerts);
+api.route('/hub', hub);
 api.get('/content', publicContent);
 api.options('/collect', (c) =>
   c.get('tenant') ? fail(404, 'Ruta nu există.') : c.body(null, 204),
@@ -116,6 +139,10 @@ api.post('/collect', (c) =>
 api.post('/collect-event', (c) =>
   c.get('tenant') ? fail(404, 'Ruta nu există.') : collectEvent(c),
 );
+// The hub's SSO link lands on the client's own domain as /admin?vllora_token=…
+// It is redeemed here, before the client-user middleware, because the caller is
+// the agency operator, not a client account.
+api.get('/sso', (c) => redeemSso(c));
 portal.use('*', async (c, next) => {
   await requireRole(c, 'client_admin');
   await next();
@@ -256,11 +283,28 @@ function portalAsset(c: Ctx, prefix: string) {
   url.pathname = url.pathname.slice(prefix.length);
   return c.env.ASSETS.fetch(new Request(url, c.req.raw));
 }
-worker.on(['GET', 'HEAD'], '/', (c) => {
+worker.on(['GET', 'HEAD'], '/', async (c) => {
   const url = new URL(c.req.url);
   if (c.get('tenant')) {
-    if (url.pathname === '/admin')
-      return c.redirect('/admin/' + url.search, 308);
+    if (url.pathname === '/admin') {
+      // A hub SSO link arrives as /admin?vllora_token=… and must keep its query
+      // string when the trailing slash is added, or the token is lost.
+      const token = url.searchParams.get('vllora_token');
+      return token
+        ? c.redirect(
+            `/admin/?vllora_token=${encodeURIComponent(token)}`,
+            308,
+          )
+        : c.redirect('/admin/' + url.search, 308);
+    }
+    if (url.searchParams.has('vllora_token')) {
+      // Redeem before the shell renders and redirect to a clean URL: the token
+      // is single-use in practice and never ends up in the browser history.
+      const redeemed = await redeemSso(c);
+      if (redeemed.ok)
+        return c.redirect('/admin/', 303);
+      return redeemed;
+    }
     return shell(c);
   }
   return shell(c, '/master/index.html');
@@ -268,6 +312,17 @@ worker.on(['GET', 'HEAD'], '/', (c) => {
 const portalAdminPrefix = PORTAL_ADMIN_PATH.slice(0, -1);
 const staffOnly = (c: Ctx, handler: () => Response | Promise<Response>) =>
   c.get('tenant') ? fail(404, 'Ruta nu există.') : handler();
+// The agency hub is a platform-host page: a client site must never serve it, and
+// the shell there is the hub, not the client portal.
+worker.on(['GET', 'HEAD'], '/hub', (c) =>
+  staffOnly(c, () => c.redirect('/hub/', 308)),
+);
+worker.on(['GET', 'HEAD'], '/hub/', (c) => staffOnly(c, () => shell(c, '/hub.html')));
+// The hub page is served from /hub/, so its relative asset URLs resolve to
+// /hub/assets/…: without this route the shell loads and the app never boots.
+worker.on(['GET', 'HEAD'], '/hub/assets/*', (c) =>
+  staffOnly(c, () => portalAsset(c, '/hub')),
+);
 worker.on(['GET', 'HEAD'], '/master/assets/*', (c) =>
   staffOnly(c, () => c.env.ASSETS.fetch(c.req.raw)),
 );

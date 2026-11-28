@@ -6,6 +6,10 @@ import { resolve } from 'node:path';
 export const masterPassword = 'MasterPass!2026';
 export const clientPassword = 'ClientPass!2026';
 export const bootstrapToken = 'local-fixture-bootstrap-2026';
+export const hubEmail = 'office@vllora.test';
+export const hubPassword = 'HubPass!2026-owner';
+// Must be at least 32 characters: it signs SSO links and encrypts licences.
+export const hubSecret = 'local-fixture-master-secret-0123456789abcdef';
 export const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/zCwAAAAASUVORK5CYII=',
   'base64',
@@ -59,7 +63,11 @@ export async function runtime({ bindings = {}, outbound } = {}) {
         PASSWORD_KDF: { className: 'PasswordKdf', useSQLite: true },
       },
       r2Buckets: { MEDIA: 'test-media' },
-      kvNamespaces: { BRAND_CACHE: 'test-branding' },
+      kvNamespaces: {
+        BRAND_CACHE: 'test-branding',
+        // The agency hub keeps its sessions in KV, so it needs its own namespace.
+        SESSIONS: 'test-hub-sessions',
+      },
       bindings: {
         ENVIRONMENT: 'development',
         APP_ORIGIN: 'http://localhost',
@@ -68,6 +76,10 @@ export async function runtime({ bindings = {}, outbound } = {}) {
         RESEND_API_KEY: 'mock',
         EMAIL_FROM: 'Test <noreply@example.com>',
         DEV_EMAIL_API_URL: 'https://mock-email.example.com/emails',
+        // Vllora Studio · Master Agency Hub fixtures.
+        ADMIN_EMAIL: hubEmail,
+        ADMIN_PASSWORD: hubPassword,
+        VLLORA_MASTER_SECRET: hubSecret,
         ...bindings,
       },
       // A custom handler receives the email recorder as its second argument, so

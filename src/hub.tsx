@@ -1,0 +1,10 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import './lib/hub-ui';
+import HubApp from './HubApp';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <HubApp />
+  </StrictMode>,
+);
