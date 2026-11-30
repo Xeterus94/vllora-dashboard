@@ -124,3 +124,23 @@ ecranul de login dar autentificarea eșuează, contul nu a fost generat din
 - Pozele de produs se urcă direct din portal (**Încarcă poză**, JPG/PNG/WebP,
   maximum 5 MB, redimensionate automat în WebP) și sunt servite din
   `/media/sites/...`; nu mai e nevoie de un folder de imagini în site.
+
+## 7. Licență, facturare și SSO din Agency Hub
+
+După ce legarea funcționează, clientul se administrează comercial din `/hub/`
+(doar pe domeniul platformei, cu `ADMIN_EMAIL` + `ADMIN_PASSWORD`):
+
+1. **Adaugă client** cu domeniul exact al site-ului, tipul proiectului și tariful
+   lunar. Dacă site-ul nu are încă portal, apasă **Creează site în portal**.
+   Licența generată (`vllora_live_…`) se afișează o singură dată — pune-o în
+   variabila de mediu a site-ului.
+2. Site-ul clientului apelează la pornire
+   `POST https://DASHBOARD/api/public/verify-license` cu
+   `Authorization: Bearer vllora_live_…`. Dacă răspunsul e `suspended`, site-ul
+   trebuie să se oprească; erorile trimise în `errors` apar în **Alerte Tehnice**.
+3. **Administrează Site (Super Admin)** deschide `https://DOMENIU/admin?vllora_token=…`,
+   un link semnat valabil 60 de secunde. Nu îl trimite pe email și nu îl păstra:
+   se generează din nou la fiecare apăsare.
+4. **Suspendă** este kill-switch-ul: oprește și site-ul public, și `/admin`.
+   **Emite Factură Acum** creează facturile lunii în Oblio, le salvează în R2 și
+   trimite emailul către client.

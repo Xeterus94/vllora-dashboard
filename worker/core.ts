@@ -28,6 +28,22 @@ export interface Env {
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   DEV_EMAIL_API_URL?: string;
+  // Vllora Studio · Master Agency Hub. The hub uses its own session store and
+  // its own credentials: it must keep working even if a tenant is suspended.
+  SESSIONS?: KVNamespace;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSWORD?: string;
+  VLLORA_MASTER_SECRET?: string;
+  // The agency's own issuer identity for Oblio (billing via the agency account).
+  VLLORA_OBLIO_EMAIL?: string;
+  VLLORA_OBLIO_SECRET?: string;
+  VLLORA_OBLIO_CIF?: string;
+  VLLORA_OBLIO_SERIES?: string;
+  VLLORA_RESEND_KEY?: string;
+  VLLORA_SENDER_EMAIL?: string;
+  // Local testing only: send provider traffic here instead of the real hosts.
+  DEV_OBLIO_API_URL?: string;
+  VLLORA_OBLIO_API_URL?: string;
 }
 export interface Site {
   id: string;

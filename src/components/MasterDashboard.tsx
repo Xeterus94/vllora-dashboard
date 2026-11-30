@@ -1,18 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import {
-  ArrowLeft,
-  ExternalLink,
-  Globe2,
-  Inbox,
-  KeyRound,
-  LogOut,
-  Plus,
-  RefreshCw,
-  Rocket,
-  ShieldCheck,
-  Users,
-  Wrench,
-} from 'lucide-react';
+import { ArrowLeft, Building2, ExternalLink, Globe2, Inbox, KeyRound, LogOut, Plus, RefreshCw, Rocket, ShieldCheck, Users, Wrench } from 'lucide-react';
 import { profileSettings, type MetricSettings } from '../../shared/metrics';
 import {
   defaultSiteType,
@@ -1419,19 +1406,25 @@ export function MasterDashboard({
               <p>Administrare portaluri client</p>
             </div>
           </div>
-          <button
-            className="button secondary"
-            disabled={action.busy}
-            onClick={() => {
-              if (!leaveContent(dirty)) return;
-              void action.run(async () => {
-                await request('/auth/logout', 'POST');
-                onLogout();
-              });
-            }}
-          >
-            <LogOut size={16} /> Deconectare
-          </button>
+          <div className="controls">
+            {/* The agency console has its own login; this is only a way in. */}
+            <a className="button secondary" href="/hub/">
+              <Building2 size={16} /> Agency Hub
+            </a>
+            <button
+              className="button secondary"
+              disabled={action.busy}
+              onClick={() => {
+                if (!leaveContent(dirty)) return;
+                void action.run(async () => {
+                  await request('/auth/logout', 'POST');
+                  onLogout();
+                });
+              }}
+            >
+              <LogOut size={16} /> Deconectare
+            </button>
+          </div>
         </div>
       </header>
       <main className="wrap page stack">

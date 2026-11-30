@@ -6,7 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? './' : '/',
-  build: { outDir: 'dist-portal' },
+  build: {
+    outDir: 'dist-portal',
+    // Two entries: the client portal (index.html) and the agency hub (hub.html).
+    // A client site hosts only the portal; /hub is served by the platform host.
+    rollupOptions: {
+      input: {
+        portal: fileURLToPath(new URL('./index.html', import.meta.url)),
+        hub: fileURLToPath(new URL('./hub.html', import.meta.url)),
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -40,7 +50,7 @@ export default defineConfig(({ command }) => ({
       ...(process.env.DEV_TENANT_HOSTS || 'siteclient.com').split(','),
     ],
     proxy: {
-      '^/(?:$|api(?:/|$)|admin(?:/|$)|portal-admin(?:/|$)|master/assets/|media/|track\\.js$)':
+      '^/(?:$|api(?:/|$)|admin(?:/|$)|hub(?:/|$)|master/assets/|media/|track\\.js$)':
         {
           target: 'http://127.0.0.1:8787',
           changeOrigin: false,

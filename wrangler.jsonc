@@ -21,6 +21,9 @@
   "migrations": [{ "tag": "password-kdf-v1", "new_sqlite_classes": ["PasswordKdf"] }],
   "d1_databases": [{ "binding": "DB", "database_name": "vllora_backoffice", "database_id": "cd10bf6f-f38a-4752-b5e5-1ae960ec88f6", "migrations_dir": "worker/migrations" }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "vllora-media" }],
+  // The agency hub keeps its own sessions here, so a suspended tenant (refused by
+  // the portal's D1 auth) can never lock the operator out of the hub.
+  "kv_namespaces": [{ "binding": "SESSIONS", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }],
   // Optional: add the BRAND_CACHE namespace binding after provisioning it.
   "analytics_engine_datasets": [
     { "binding": "ANALYTICS", "dataset": "vllora_metrics" },
