@@ -18,3 +18,11 @@ VLLORA_OBLIO_CIF=
 # Invoice email (Resend).
 VLLORA_RESEND_KEY=
 VLLORA_SENDER_EMAIL=Vllora Studio <facturare@vllora.ro>
+# Login cu Google pentru operator. Optional: fara ele ramane login-ul cu
+# email + parola, iar butonul nu apare in pagina.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Alte adrese aprobate, separate prin virgula (ADMIN_EMAIL e mereu aprobat).
+VLLORA_ALLOWED_EMAILS=
+# Optional, daca proxy-ul nu pastreaza originea publica.
+# OAUTH_REDIRECT_URI=https://portal.vllora.ro/api/oauth/callback

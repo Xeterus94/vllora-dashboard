@@ -18,7 +18,7 @@ export const webp = Buffer.from(
   'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAiJaQAA3AA/v050AA=',
   'base64',
 );
-export async function runtime({ bindings = {}, outbound } = {}) {
+export async function runtime({ bindings = {}, outbound, kvNamespaces } = {}) {
   const received = [];
   let rejectEmail = false;
   const mail = async (request) => {
@@ -63,11 +63,14 @@ export async function runtime({ bindings = {}, outbound } = {}) {
         PASSWORD_KDF: { className: 'PasswordKdf', useSQLite: true },
       },
       r2Buckets: { MEDIA: 'test-media' },
-      kvNamespaces: {
+      // A test can drop a namespace (pass null) to reproduce a deployment that
+      // ran before the operator provisioned it.
+      kvNamespaces: Object.entries({
         BRAND_CACHE: 'test-branding',
         // The agency hub keeps its sessions in KV, so it needs its own namespace.
         SESSIONS: 'test-hub-sessions',
-      },
+        ...kvNamespaces,
+      }).reduce((all, [name, value]) => (value ? { ...all, [name]: value } : all), {}),
       bindings: {
         ENVIRONMENT: 'development',
         APP_ORIGIN: 'http://localhost',
@@ -170,12 +173,16 @@ export async function call(
           }),
       ...headers,
     },
+    // A string body is sent as it is: form_post callbacks (Apple) are urlencoded
+    // and must not be JSON-stringified on the way out.
     body:
       body === undefined
         ? undefined
         : multipart
           ? Buffer.from(await multipart.arrayBuffer())
-          : JSON.stringify(body),
+          : typeof body === 'string'
+            ? body
+            : JSON.stringify(body),
   });
   const contents = await response.text(),
     json = response.headers.get('content-type')?.includes('application/json')

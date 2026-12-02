@@ -9,6 +9,9 @@ import { hubApi, HubError, type HubSession } from './lib/hub-api';
 // scope, so it must not depend on the portal's D1 user table.
 export default function HubApp() {
   const [session, setSession] = useState<HubSession | null>(null),
+    // A deploy can run before the SESSIONS namespace exists (see wrangler.jsonc),
+    // so the shell reports that state instead of offering a login that cannot work.
+    [unconfigured, setUnconfigured] = useState(''),
     [loading, setLoading] = useState(true);
   useEffect(() => {
     document.title = 'Vllora Studio · Master Agency Hub';
@@ -16,8 +19,11 @@ export default function HubApp() {
       .me()
       .then((value) => setSession(value.session))
       .catch((error) => {
-        // 401 simply means "not logged in yet".
-        if (!(error instanceof HubError) || error.status !== 401) console.error(error);
+        // 401 simply means "not logged in yet"; 503 means the hub is not wired yet.
+        if (error instanceof HubError && error.status === 503)
+          setUnconfigured(error.message);
+        else if (!(error instanceof HubError) || error.status !== 401)
+          console.error(error);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -25,6 +31,9 @@ export default function HubApp() {
   return session ? (
     <HubDashboard session={session} onLogout={() => setSession(null)} />
   ) : (
-    <HubLogin onLogin={() => window.location.reload()} />
+    <HubLogin
+      onLogin={() => window.location.reload()}
+      unconfigured={unconfigured}
+    />
   );
 }

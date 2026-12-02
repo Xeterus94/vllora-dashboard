@@ -413,3 +413,29 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
     assert.ok(onTenant.status === 404 || onTenant.status === 401);
   });
 });
+
+// The deploy ships before the operator creates the SESSIONS namespace (see
+// wrangler.jsonc), so this state must be honest: the hub says what is missing
+// instead of answering "wrong password" to a correct one.
+test('hub: starea "neconfigurat" când lipsește namespace-ul SESSIONS', { timeout: 60000 }, async (t) => {
+  const env = await runtime({ kvNamespaces: { SESSIONS: null } });
+  t.after(() => env.close());
+  const base = `http://localhost:${env.port}`,
+    hub = (path, options = {}) => call(env.mf, base, `/api/hub${path}`, options);
+
+  const me = await hub('/auth/me');
+  assert.equal(me.status, 503);
+  assert.match(me.json.error, /nu este configurat/);
+
+  // Right credentials must still not read as a wrong password.
+  const login = await hub('/auth/login', {
+    method: 'POST',
+    body: { email: hubEmail, password: hubPassword },
+  });
+  assert.equal(login.status, 503);
+  assert.match(login.json.error, /binding-ul SESSIONS/);
+  assert.equal(login.headers.get('set-cookie'), null);
+
+  // Everything behind the hub guard stays closed.
+  assert.equal((await hub('/overview')).status, 503);
+});

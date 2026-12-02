@@ -41,6 +41,11 @@ export interface Env {
   VLLORA_OBLIO_SERIES?: string;
   VLLORA_RESEND_KEY?: string;
   VLLORA_SENDER_EMAIL?: string;
+  // Google login for the operator, plus the addresses allowed through it.
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  VLLORA_ALLOWED_EMAILS?: string;
+  OAUTH_REDIRECT_URI?: string;
   // Local testing only: send provider traffic here instead of the real hosts.
   DEV_OBLIO_API_URL?: string;
   VLLORA_OBLIO_API_URL?: string;

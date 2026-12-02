@@ -14,6 +14,7 @@ import { hubAlerts } from './hub/alerts';
 import { hubAuth, requireHub } from './hub/auth';
 import { hubBilling } from './hub/billing';
 import { hubClients } from './hub/clients';
+import { hubOAuth } from './hub/oauth';
 import { hubSso, redeemSso } from './hub/sso';
 import { verifyLicense } from './hub/verify-license';
 import {
@@ -116,6 +117,9 @@ api.route('/admin', admin);
 // it with its own key); everything under /hub needs the KV-backed hub session.
 api.post('/public/verify-license', verifyLicense);
 api.route('/hub/auth', hubAuth);
+// Social login for the operator (Google, Apple): same KV session as the password
+// door, allow-listed by ADMIN_EMAIL + VLLORA_ALLOWED_EMAILS.
+api.route('/oauth', hubOAuth);
 const hub = new Hono<Bindings>();
 hub.use('*', async (c, next) => {
   await requireHub(c);

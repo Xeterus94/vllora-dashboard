@@ -160,6 +160,7 @@ curl -X POST https://portal.domeniu.ro/api/collect-event \
 | `PATCH /api/auth/recovery-email` | — |
 | `/api/admin/{overview,sites,audit}`, `/api/admin/sites/:id/{users,stats,metrics,metrics-key,media,refresh-branding,sync-route}` | `/admin/api/portal/{me,stats,metrics,media}`, `GET/PUT /admin/api/portal/content`, `PATCH /admin/api/portal/site` |
 | `/api/hub/{auth/login,auth/logout,auth/me,overview,clients,invoices,alerts,generate-sso}` | — (`/hub/` doar pe hostname-ul platformei) |
+| `/api/oauth/{providers,start/google,callback}` (public: login cu Google) | — |
 | `POST /api/public/verify-license` (public, `Authorization: Bearer vllora_live_…`) | — |
 | `/api/admin/users/:id` (PATCH/DELETE), `/api/admin/users/:id/reset-password` (POST) | — |
 | `/track.js`, `POST /api/{collect,collect-event}`, `GET /media/<key>` | `GET /admin/media/<key>` |
@@ -170,13 +171,24 @@ Rapoartele acceptă `days=7`, `30`, `90` sau `365`, inclusiv ziua UTC curentă. 
 
 O consolă separată pentru agenție, pe hostname-ul platformei: clienți, licențe, facturare Oblio și alerte tehnice. Nu depinde de conturile din portalul client (tabelele `users`/`sites`) și are propria sesiune, ca un client suspendat să nu poată închide accesul operatorului.
 
-- **Autentificare** doar cu `ADMIN_EMAIL` + `ADMIN_PASSWORD` (secrete de Worker, nu conturi în D1). Sesiunea stă în KV (`SESSIONS`), cookie `HttpOnly`, `SameSite=Strict`; comparațiile sunt în timp constant, iar rate-limit-ul e pe IP și pe email. Fără sesiune, tot `/api/hub/*` răspunde `401`.
+- **Autentificare** cu `ADMIN_EMAIL` + `ADMIN_PASSWORD` (secrete de Worker, nu conturi în D1), sau cu Google prin OAuth (vezi mai jos). Sesiunea stă în KV (`SESSIONS`), cookie `HttpOnly`, `SameSite=Strict`; comparațiile sunt în timp constant, iar rate-limit-ul e pe IP și pe email. Fără sesiune, tot `/api/hub/*` răspunde `401`.
 - **Clienți & site-uri** — tabel cu firmă, domeniu, tip proiect (`ecommerce`/`booking`), stare conexiune (ultimul ping), licență, tarif și acțiuni: **Administrează Site (Super Admin)** (link SSO), **Editează**, **Suspendă/Reactivează** (Kill-Switch) și **Creează site în portal** pentru domeniile care nu au încă tenant.
 - **Licențe** — `vllora_live_<32 hex>`, afișate o dată la creare și apoi doar la cerere (**Arată licența**), pentru că în D1 stau criptate AES-GCM (cheia vine din `VLLORA_MASTER_SECRET`), iar căutarea se face pe un SHA-256. Un dump de bază de date nu oferă licențe funcționale. **Rotește licența** invalidează imediat cheia veche.
 - **Kill-Switch** — suspendarea scrie simultan în `clients.status` și în `sites.status`. Site-ul public află imediat din `POST /api/public/verify-license` (răspuns `{ status: 'suspended' }`, cod 403) și `/admin` se închide prin regula existentă.
 - **SSO** — `POST /api/hub/generate-sso` semnează cu HMAC-SHA256 (Web Crypto) un payload `{ domain, role: 'super_admin', exp }` valabil **60 de secunde** și întoarce `https://{store_domain}/admin?vllora_token=…`. Linkul se răscumpără pe domeniul clientului, într-o singură cerere, înainte de a servi shell-ul, și apoi redirecționează la `/admin/` fără token: linkul nu rămâne în istoric, iar un token de pe alt domeniu sau expirat răspunde `401`.
 - **Facturare & SAGA** — **Emite Factură Acum** creează în Oblio factura de mentenanță pentru fiecare client activ cu tarif, cu `idempotencyKey` pe lună (re-apăsarea nu dublează nimic), salvează PDF-ul în R2 (`agency/{client}/invoices/…`) și trimite emailul prin Resend. Factura se poate descărca din hub doar cu sesiune; **Marchează încasat** înregistrează și încasarea în Oblio, ca exportul SAGA să rămână consistent (dacă Oblio refuză, factura rămâne neîncasată).
 - **Alerte tehnice** — site-urile trimit erorile la verificarea licenței; aceeași eroare nu se dublează (index unic pe `client_id, alert_type` cât timp alerta e deschisă), iar **Marchează Rezolvat** o închide.
+
+#### Login cu Google
+
+A doua ușă în același hub, pentru operatorii aprobați: aceeași sesiune KV, același cookie, aceeași listă de adrese. Rutele sunt `/api/oauth/start/google` și `/api/oauth/callback` (`GET`, cum răspunde Google). Dacă variabilele lipsesc, butonul nu apare, iar pornirea fluxului răspunde `503` cu mesaj explicit — restul hub-ului merge normal.
+
+- **CSRF**: un `state` de 32 de caractere hex, ținut în KV 10 minute (`hub:oauth:state:*`) împreună cu `nonce`-ul și `redirect_uri`. Se citește și se șterge în aceeași cerere, deci un callback reluat primește `invalid_state`.
+- **Verificarea identității** se face local: `id_token`-ul este verificat RS256 cu cheile publice JWKS ale Google (cache în KV o oră), cu `iss`, `aud`, `exp` și `nonce`-ul din KV. Fără `email_verified` nu se autentifică nimeni.
+- **Acces**: doar `ADMIN_EMAIL` și adresele din `VLLORA_ALLOWED_EMAILS` (separate prin virgulă). Orice alt cont primește `email_not_allowed` și este trimis înapoi la `/hub/?oauth_error=…`, unde ecranul de login traduce codul în mesaj; tokenul nu rămâne niciodată în bara de adrese.
+- **Redirect URI** de înregistrat în Google Cloud Console: `https://{platformă}/api/oauth/callback`. Se deduce din originea cererii; dacă un proxy nu păstrează originea publică, se fixează cu `OAUTH_REDIRECT_URI`.
+
+Variabile pentru login cu Google: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` și opțional `VLLORA_ALLOWED_EMAILS`, `OAUTH_REDIRECT_URI`.
 
 Variabile necesare: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `VLLORA_MASTER_SECRET` (minim 32 de caractere), `VLLORA_OBLIO_EMAIL`, `VLLORA_OBLIO_SECRET`, `VLLORA_OBLIO_CIF`, opțional `VLLORA_OBLIO_SERIES` (implicit `FCT`) și `VLLORA_RESEND_KEY` + `VLLORA_SENDER_EMAIL`. Binding-ul KV `SESSIONS` trebuie creat înainte de deploy (`wrangler kv namespace create SESSIONS`). Migrarea tabelelor: `0010_agency_hub.sql`.
 
