@@ -83,7 +83,7 @@ CREATE TABLE clients (
   contact_name TEXT,
   contact_email TEXT,
   store_domain TEXT NOT NULL UNIQUE,
-  project_type TEXT NOT NULL DEFAULT 'booking' CHECK (project_type IN ('ecommerce','booking')),
+  project_type TEXT NOT NULL DEFAULT 'booking' CHECK (project_type IN ('ecommerce','booking','prezentare')),
   license_key TEXT NOT NULL UNIQUE,
   monthly_fee REAL NOT NULL DEFAULT 0,
   billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day BETWEEN 1 AND 28),

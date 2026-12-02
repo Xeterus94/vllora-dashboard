@@ -414,6 +414,40 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
   });
 });
 
+// The third kind of project: a presentation site is provisioned with the
+// presentation blueprint, not as a booking site, and anything else is refused by
+// the API before the database sees it.
+test('hub: proiect de tip prezentare', { timeout: 60000 }, async (t) => {
+  const env = await runtime();
+  t.after(() => env.close());
+  const base = `http://localhost:${env.port}`,
+    hub = (path, options = {}) => call(env.mf, base, `/api/hub${path}`, options);
+  const cookie = (
+    await hub('/auth/login', { method: 'POST', body: { email: hubEmail, password: hubPassword } })
+  ).cookie;
+  const send = (body) => ({ method: 'POST', body, cookie });
+
+  const created = await hub(
+    '/clients',
+    send({ company_name: 'Studio Prezentare SRL', store_domain: 'prezentare.ro', project_type: 'prezentare' }),
+  );
+  assert.equal(created.status, 201);
+  assert.equal(created.json.client.project_type, 'prezentare');
+
+  const provisioned = await hub(`/clients/${created.json.client.id}/provision`, send({}));
+  assert.equal(provisioned.status, 200);
+  const site = await env.db
+    .prepare('SELECT site_type FROM sites WHERE domain=?')
+    .bind('prezentare.ro')
+    .first();
+  assert.equal(site.site_type, 'presentation');
+
+  assert.equal(
+    (await hub('/clients', send({ company_name: 'Z', store_domain: 'z.ro', project_type: 'magazin' }))).status,
+    400,
+  );
+});
+
 // The deploy ships before the operator creates the SESSIONS namespace (see
 // wrangler.jsonc), so this state must be honest: the hub says what is missing
 // instead of answering "wrong password" to a correct one.

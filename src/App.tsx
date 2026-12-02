@@ -102,7 +102,16 @@ export default function App() {
       />
     );
   if (!mount && identity.user.role === 'super_admin')
-    return <MasterDashboard user={identity.user} onLogout={signedOut} />;
+    return (
+      <MasterDashboard
+        user={identity.user}
+        onLogout={signedOut}
+        // The hub hands over the tenant it wants to edit (?editSite=site_…), so
+        // “Deschide Editorul Vizual (CMS)” lands in the editor, not the list.
+        requestedSite={new URLSearchParams(location.search).get('editSite') ?? ''}
+        startInContent={new URLSearchParams(location.search).get('view') !== 'sites'}
+      />
+    );
   return mount && identity.user.role === 'client_admin' && identity.site ? (
     <PortalDashboard identity={identity} onLogout={signedOut} />
   ) : null;

@@ -1308,23 +1308,29 @@ function Recovery({ user, onLogout }: { user: User; onLogout: () => void }) {
 }
 const leaveContent = (dirty: boolean) =>
   !dirty || confirm('Renunți la modificările nepublicate?');
-function requestedSite() {
-  const id = new URLSearchParams(location.search).get('editSite') ?? '';
-  return /^site_[0-9a-f]{24}$/.test(id) ? id : '';
-}
+const siteParam = (value: string) =>
+  /^site_[0-9a-f]{24}$/.test(value) ? value : '';
 
 export function MasterDashboard({
   user,
   onLogout,
+  requestedSite = '',
+  // Opening a specific site (?editSite=site_…) lands in the editor, which is
+  // what both the master list and the agency hub expect; ?view=sites opts out.
+  startInContent = true,
 }: {
   user: User;
   onLogout: () => void;
+  // Set when the page was opened with ?editSite=site_… (the agency hub's
+  // “Deschide Editorul Vizual (CMS)” button lands directly in the editor).
+  requestedSite?: string;
+  startInContent?: boolean;
 }) {
-  const [id, setId] = useState(requestedSite),
+  const [id, setId] = useState(() => siteParam(requestedSite)),
     [tab, setTab] = useState<'sites' | 'new' | 'details' | 'audit' | 'account'>(
       id ? 'details' : 'sites',
     ),
-    [startInContent, setStartInContent] = useState(!!id),
+    [startInEditor, setStartInContent] = useState(!!id && startInContent),
     [dirty, setDirty] = useState(false),
     [detail, setDetail] = useState<SiteDetail>(),
     [sites, setSites] = useState<Site[]>();
@@ -1624,7 +1630,7 @@ export function MasterDashboard({
           (detail ? (
             <SiteSettings
               key={detail.site.id}
-              startInContent={startInContent}
+              startInContent={startInEditor}
               dirty={dirty}
               setDirty={setDirty}
               detail={detail}

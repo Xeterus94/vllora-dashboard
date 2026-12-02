@@ -16,6 +16,8 @@ test(
     t.after(() => browser.close());
     const origin = `http://localhost:${env.port}`;
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const activeRow = () =>
+      page.getByRole('row').filter({ hasText: 'Frizeria Test SRL' });
 
     await page.goto(`${origin}/hub/`);
     await page.getByRole('heading', { name: 'Bine ai revenit' }).waitFor();
@@ -35,7 +37,15 @@ test(
     for (const label of ['MRR lunar', 'Clienți activi', 'Facturi neîncasate', 'Alerte deschise'])
       await page.getByText(label, { exact: true }).first().waitFor();
 
+    // Navigation: the four areas are always one click apart, and Overview holds
+    // the revenue chart plus the recent alerts.
+    await page.getByRole('button', { name: 'Clienți & Site-uri' }).click();
+    await page.getByRole('button', { name: 'Overview' }).click();
+    await page.getByText('Facturi pe ultimele 6 luni').waitFor();
+    await page.getByRole('heading', { name: 'Alerte recente' }).waitFor();
+
     // Add a client through the real form.
+    await page.getByRole('button', { name: 'Clienți & Site-uri' }).click();
     await page.getByRole('button', { name: 'Adaugă client' }).click();
     await page.getByLabel('Nume firmă').fill('Frizeria Test SRL');
     await page.getByLabel('Domeniu magazin').fill('frizeria-test.ro');
@@ -46,11 +56,11 @@ test(
     await page.getByRole('button', { name: 'Creează clientul' }).click();
 
     // The licence is shown once, with a copy button.
-    const license = page.locator('.secret code');
+    const license = page.getByTestId('hub-license');
     await license.waitFor();
     const licenceText = (await license.innerText()).trim();
     assert.match(licenceText, /^vllora_live_[0-9a-f]{32}$/);
-    await page.getByRole('button', { name: 'Copiază licența' }).click();
+    await page.getByRole('button', { name: 'Copiază' }).first().click();
 
     // The table shows the client, its type and the kill-switch.
     const row = page.getByRole('row').filter({ hasText: 'Frizeria Test SRL' });
@@ -58,19 +68,38 @@ test(
     assert.match(await row.innerText(), /Programări/);
     assert.match(await row.innerText(), /300,00/);
 
-    // Suspending is a kill-switch, and the SSO button turns off with it.
-    await row.getByRole('button', { name: 'Suspendă' }).click();
+    // Suspending is a kill-switch: the switch turns off, and the SSO button turns
+    // off with it.
+    await row.getByRole('switch').click();
     await page.getByRole('status').filter({ hasText: 'a fost suspendat' }).waitFor();
     const suspended = page.getByRole('row').filter({ hasText: 'Frizeria Test SRL' });
     assert.match(await suspended.innerText(), /Suspendat/);
     assert.equal(
       await suspended
-        .getByRole('button', { name: 'Administrează Site (Super Admin)' })
+        .getByRole('button', { name: 'Administrează Site (Super Admin SSO)' })
         .isDisabled(),
       true,
     );
-    await suspended.getByRole('button', { name: 'Reactivează' }).click();
+    // The CMS editor must not be offered while the client has no site yet.
+    assert.equal(
+      await suspended
+        .getByRole('button', { name: 'Deschide Editorul Vizual (CMS)' })
+        .isDisabled(),
+      true,
+    );
+    await suspended.getByRole('switch').click();
     await page.getByRole('status').filter({ hasText: 'a fost reactivat' }).waitFor();
+
+    // Once the site exists in the portal, the CMS button is a plain link to the
+    // master dashboard's editor for exactly this tenant.
+    await activeRow().getByRole('button', { name: 'Creează site în portal' }).click();
+    await page.getByRole('status').filter({ hasText: 'Site creat în portal' }).waitFor();
+    assert.match(
+      (await activeRow()
+        .getByRole('link', { name: 'Deschide Editorul Vizual (CMS)' })
+        .getAttribute('href')) ?? '',
+      /^\/admin\/\?editSite=site_[0-9a-f]{24}&view=cms$/,
+    );
 
     // The SSO button opens a real /admin link in a new tab. A real popup would
     // need DNS for a client domain (and CI may have no network at all), so
@@ -87,9 +116,9 @@ test(
       });
       window.__opened = opened;
     });
-    const active = page.getByRole('row').filter({ hasText: 'Frizeria Test SRL' });
+    const active = activeRow();
     await active
-      .getByRole('button', { name: 'Administrează Site (Super Admin)' })
+      .getByRole('button', { name: 'Administrează Site (Super Admin SSO)' })
       .click();
     await page
       .getByRole('status')
@@ -104,10 +133,11 @@ test(
     // The token is a signed pair: payload.signature.
     assert.match(ssoUrl.searchParams.get('vllora_token') ?? '', /^[\w-]+\.[\w-]+$/);
 
-    // Tabs: billing and alerts are reachable and explain their empty state.
+    // Billing and alerts are reachable and explain their empty state.
     await page.getByRole('button', { name: 'Facturare & SAGA' }).click();
+    await page.getByTestId('invoice-run').waitFor();
     await page.getByText('Nu există facturi emise.').waitFor();
-    await page.getByRole('button', { name: 'Alerte Tehnice' }).click();
+    await page.getByRole('button', { name: 'Alerte & Monitorizare' }).click();
     await page.getByText(/Nicio alertă/).waitFor();
 
     // The dashboard is usable on a phone, like the rest of the product.
@@ -125,7 +155,7 @@ test(
 
     // Logging out returns to the login screen and the hub API refuses again.
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole('button', { name: 'Deconectare' }).click();
+    await page.getByTestId('hub-logout').click();
     await page.getByRole('heading', { name: 'Bine ai revenit' }).waitFor();
     const after = await page.evaluate(async () => {
       const response = await fetch('/api/hub/overview');
