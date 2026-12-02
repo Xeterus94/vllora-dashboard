@@ -109,7 +109,7 @@ export async function provisionClient(
       now,
     ),
     stmt(c.env, 'UPDATE clients SET site_id=? WHERE id=?', siteId, clientId),
-    audit(c.env, 'hub_site_provisioned', actor, siteId),
+    audit(c.env, 'hub_client_provisioned', actor, siteId),
   ]);
   return { status: 'created' as const, site_id: siteId, username };
 }

@@ -1,18 +1,7 @@
 @import 'tailwindcss' source(none);
 
-/* Hub chart (invoices per month): tokens only, so it follows the hub palette. */
-.hub-chart-grid { stroke: var(--line); stroke-width: 0.6; stroke-dasharray: 3 4; }
-.hub-chart-billed { fill: color-mix(in srgb, var(--brand-primary) 32%, transparent); }
-.hub-chart-paid { fill: var(--brand-primary); }
-.hub-chart-label { fill: var(--muted); font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
-.hub-chart-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
-
-/* The hub (/hub) is built with Tailwind utilities; the rest of the product uses
-   the token-based classes below. Pointing @source at the hub files keeps the
-   generated CSS limited to what those screens actually use. */
-@source './HubApp.tsx';
-@source './components/HubLogin.tsx';
-@source './components/HubDashboard.tsx';
+/* The hub (/hub) has its own dark stylesheet, src/waas/hub.css: it is the only
+   dark surface, so the portal keeps this token-based light CSS untouched. */
 
 /* Backoffice and client portal */
 :root {

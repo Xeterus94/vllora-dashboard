@@ -1,8 +1,10 @@
 import type {
+  HubActivity,
   HubAlert,
   HubClient,
   HubInvoice,
   HubOverview,
+  HubTenant,
 } from '../../shared/hub';
 
 // The hub is a second console in the same SPA: it always talks to the platform
@@ -94,10 +96,16 @@ export const hubApi = {
   overview: () => hub<HubOverview>('/overview'),
   clients: () =>
     hub<{ clients: HubClient[]; ping_window_ms: number }>('/clients'),
+  // The table's own read: the same rows plus the portal tenant's TLS state.
+  tenants: () =>
+    hub<{ tenants: HubTenant[]; ping_window_ms: number }>('/tenants'),
   createClient: (input: Record<string, unknown>) =>
     hub<{ client: HubClient; license_key: string }>('/clients', 'POST', input),
   updateClient: (id: string, input: Record<string, unknown>) =>
     hub<{ client: HubClient }>(`/clients/${id}`, 'PATCH', input),
+  // A client with invoices cannot be removed: the hub keeps the history and
+  // offers the kill-switch instead (the API answers 409 with that reason).
+  deleteClient: (id: string) => hubEmpty(`/clients/${id}`, 'DELETE'),
   setStatus: (id: string, status: 'active' | 'suspended') =>
     hub<{ client: HubClient }>(`/clients/${id}/status`, 'POST', { status }),
   provision: (id: string) =>
@@ -138,6 +146,9 @@ export const hubApi = {
       documentNumber ? { document_number: documentNumber } : {},
     ),
   alerts: () => hub<{ alerts: HubAlert[] }>('/alerts'),
+  activity: () => hub<{ activity: HubActivity[] }>('/activity'),
+  clientActivity: (id: string) =>
+    hub<{ activity: HubActivity[] }>(`/clients/${id}/activity`),
   resolveAlert: (id: string, resolved = true) =>
     hub<{ alert: HubAlert }>(`/alerts/${id}/resolve`, 'POST', { resolved }),
 };

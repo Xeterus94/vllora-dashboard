@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { all, audit, json, required, stmt, type Bindings } from '../core';
+import { all, audit, fail, json, required, stmt, type Bindings } from '../core';
 import type { HubAlert } from '../../shared/hub';
 import { requireHub } from './auth';
 
@@ -83,4 +83,86 @@ hubAlerts.delete('/alerts/:id', async (c) => {
     audit(c.env, 'hub_alert_deleted', session.email, null),
   ]);
   return c.body(null, 204);
+});
+
+// The operator's trail. It is written by every hub mutation (see `audit(...)`
+// calls), so reading it is how the sidebar says "someone rotated a licence an
+// hour ago" without keeping a second log.
+const activityLabels: Record<string, string> = {
+  hub_client_created: 'Client nou adăugat',
+  hub_client_updated: 'Client actualizat',
+  hub_client_deleted: 'Client șters',
+  hub_client_suspended: 'Kill-switch: client suspendat',
+  hub_client_resumed: 'Client reactivat',
+  hub_license_rotated: 'Licență rotită',
+  hub_license_revealed: 'Licență dezvăluită',
+  hub_client_provisioned: 'Site creat în portal',
+  hub_site_provisioned: 'Site creat în portal',
+  hub_client_linked: 'Client legat de un site existent',
+  hub_invoice_issued: 'Factură emisă în Oblio',
+  hub_invoice_paid: 'Factură marcată încasată',
+  hub_alert_resolved: 'Alertă rezolvată',
+  hub_alert_reopened: 'Alertă redeschisă',
+  hub_alert_deleted: 'Alertă ștearsă',
+};
+
+hubAlerts.get('/activity', async (c) => {
+  await requireHub(c);
+  const rows = await all<{
+    id: number;
+    action: string;
+    actor_id: string | null;
+    site_id: string | null;
+    at: number;
+  }>(
+    c.env,
+    "SELECT id,action,actor_id,site_id,at FROM audit_log WHERE action LIKE 'hub\\_%' ESCAPE '\\' ORDER BY at DESC,id DESC LIMIT 12",
+  );
+  return c.json({
+    activity: rows.map((row) => ({
+      id: row.id,
+      action: row.action,
+      label: activityLabels[row.action] ?? row.action.replace(/^hub_/, '').replace(/_/g, ' '),
+      actor: row.actor_id,
+      site_id: row.site_id,
+      at: row.at,
+    })),
+  });
+});
+
+// The drawer's one read: the client's own trail plus its alerts, so a row can
+// be opened without a second page that would have to re-query everything.
+hubAlerts.get('/clients/:id/activity', async (c) => {
+  await requireHub(c);
+  const id = c.req.param('id');
+  const client = await stmt(
+    c.env,
+    'SELECT id,site_id FROM clients WHERE id=?',
+    id,
+  ).first<{ id: string; site_id: string | null }>();
+  if (!client) return fail(404, 'Clientul nu există.');
+  const rows = await all<{
+    id: number;
+    action: string;
+    actor_id: string | null;
+    at: number;
+  }>(
+    c.env,
+    client.site_id
+      ? "SELECT id,action,actor_id,at FROM audit_log WHERE action LIKE 'hub\\_%' ESCAPE '\\' AND site_id=? ORDER BY at DESC,id DESC LIMIT 20"
+      : "SELECT id,action,actor_id,at FROM audit_log WHERE action LIKE 'hub\\_%' ESCAPE '\\' AND actor_id IS NOT NULL AND site_id IS NULL ORDER BY at DESC,id DESC LIMIT 6",
+    ...(client.site_id ? [client.site_id] : []),
+  );
+  return c.json({
+    activity: rows.map((row) => ({
+      id: row.id,
+      action: row.action,
+      label:
+        activityLabels[row.action] ??
+        row.action.replace(/^hub_/, '').replace(/_/g, ' '),
+      actor: row.actor_id,
+      site_id: client.site_id,
+      at: row.at,
+    })),
+  });
 });

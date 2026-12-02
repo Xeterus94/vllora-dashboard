@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
-import './lib/hub-ui';
-import { HubDashboard } from './components/HubDashboard';
+import './waas/hub.css';
+import { HubDashboard } from './waas/HubDashboard';
 import { HubLogin } from './components/HubLogin';
 import { hubApi, HubError, type HubSession } from './lib/hub-api';
 
@@ -30,9 +30,9 @@ export default function HubApp() {
   }, []);
   if (loading)
     return (
-      <main className="grid min-h-screen place-items-center bg-[#f8f6fa]">
-        <p role="status" className="flex items-center gap-2 text-sm text-slate-500">
-          <LoaderCircle size={16} className="animate-spin" /> Se încarcă hub-ul…
+      <main className="grid min-h-screen place-items-center bg-canvas">
+        <p role="status" className="flex items-center gap-2 text-sm text-[#9ca3af]">
+          <LoaderCircle size={16} className="animate-spin text-accent" /> Se încarcă hub-ul…
         </p>
       </main>
     );

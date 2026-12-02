@@ -1,0 +1,136 @@
+/* Vllora Studio · WaaS control plane (/hub).
+   The hub is the only dark surface of the product, so it owns its stylesheet:
+   the client portal keeps the token-based light CSS in src/index.css, and this
+   file carries the Tailwind build, the dark palette and the enterprise type.
+
+   Typeface: the design calls for "General Sans" (Fontshare). That file is not
+   redistributable from a package registry, so the hub ships Inter Variable
+   (already in the repo) as the core face. To switch, drop the licensed
+   GeneralSans woff2 files into public/fonts/ and replace the two font-family
+   values below and in @theme — nothing else refers to a font by name. */
+
+@import 'tailwindcss' source(none);
+@import '@fontsource-variable/inter/wght.css';
+
+/* Only the hub screens are scanned: the portal does not use utility classes,
+   so its CSS stays exactly as small as before. */
+@source '../HubApp.tsx';
+@source '../components/HubLogin.tsx';
+@source './';
+
+@theme {
+  --font-sans:
+    'Inter Variable', 'General Sans', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+
+  /* Tiered dark grey system: depth comes from border colour, never shadow. */
+  --color-canvas: #1a1a1a;
+  --color-panel: #222222;
+  --color-raised: #262626;
+  --color-line: #2a2a2a;
+  --color-line-strong: #333333;
+  --color-line-soft: #3a3a3a;
+  --color-accent: #e8822a;
+  --color-accent-bright: #f0913c;
+  --color-body: #9ca3af;
+  --color-faint: #666666;
+  --color-ok: #4ade80;
+  --color-warn: #fbbf24;
+  --color-bad: #f87171;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    margin: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-body);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    accent-color: var(--color-accent);
+  }
+  #root {
+    min-height: 100vh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: rgb(232 130 42 / 35%);
+    color: #fff;
+  }
+}
+
+/* 6px scrollbars, dark track and a thumb that stays visible on #1a1a1a. */
+.waas-scroll,
+.waas-scroll * {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a4a #1a1a1a;
+}
+.waas-scroll *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.waas-scroll *::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+.waas-scroll *::-webkit-scrollbar-thumb {
+  background: #4a4a4a;
+  border-radius: 999px;
+}
+
+/* Cards use a border, not a shadow: the same rule on every layer. */
+.waas-card {
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-panel);
+}
+.waas-label {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+}
+.waas-grid-lines {
+  stroke: #2f2f2f;
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+.waas-axis-label {
+  fill: #666666;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.waas-cycle-line {
+  stroke: #e8822a;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.65;
+}
+.waas-fade-up {
+  animation: waas-fade-up 0.28s ease-out both;
+}
+@keyframes waas-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waas-fade-up {
+    animation: none;
+  }
+}

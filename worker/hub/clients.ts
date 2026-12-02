@@ -20,8 +20,10 @@ import {
   pingWindowMs,
   type ClientStatus,
   type HubClient,
+  type HubTenant,
   type ProjectType,
 } from '../../shared/hub';
+import { certificateReport } from '../routes';
 import { requireHub } from './auth';
 import { decryptLicense, encryptLicense, licenseHint } from './crypto';
 import { linkClient, provisionClient } from './interop';
@@ -134,6 +136,44 @@ hubClients.get('/clients', async (c) => {
   });
 });
 
+// The control-plane table wants the tenant (portal site) state next to the
+// commercial one, plus the TLS state Cloudflare reports. That check is a live
+// call per domain, so it is a separate endpoint the table fills in when it
+// scrolls into view; the list itself must stay one query.
+hubClients.get('/tenants', async (c) => {
+  await requireHub(c);
+  const rows = await all<Row>(
+    c.env,
+    `${select} ORDER BY c.status='active' DESC,c.company_name COLLATE NOCASE`,
+  );
+  const tenants: HubTenant[] = rows.map((row) => ({
+    ...clientView(row),
+    // Only a managed zone can answer; an unmanaged one is "unknown", never
+    // "insecure", so a domain moved to another DNS provider is not an alert.
+    ssl_active: null,
+  }));
+  if (c.env.CF_API_TOKEN && c.env.CF_ACCOUNT_ID) {
+    const reports = await Promise.all(
+      tenants.map(async (tenant) => {
+        try {
+          const report = await certificateReport(c.env, tenant.store_domain);
+          return report.state === 'active'
+            ? true
+            : report.state === 'expiring' || report.state === 'expired'
+              ? false
+              : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    reports.forEach((value, index) => {
+      tenants[index].ssl_active = value;
+    });
+  }
+  return c.json({ tenants, ping_window_ms: pingWindowMs });
+});
+
 hubClients.post('/clients', async (c) => {
   const session = await requireHub(c);
   const b = await json(c, 8192);
@@ -199,7 +239,6 @@ hubClients.post('/clients', async (c) => {
 });
 
 hubClients.patch('/clients/:id', async (c) => {
-  await requireHub(c);
   const id = c.req.param('id'),
     existing = required(await clientById(c, id), 'Clientul nu există.'),
     b = await json(c, 8192),
@@ -244,12 +283,14 @@ hubClients.patch('/clients/:id', async (c) => {
   if (b.billing_day !== undefined)
     push('billing_day', billingDay(b.billing_day));
   if (!sets.length) return fail(400, 'Nimic de actualizat.');
-  push('id', id);
+  const session = await requireHub(c);
   await stmt(
     c.env,
     `UPDATE clients SET ${sets.join(',')} WHERE id=?`,
     ...values,
+    id,
   ).run();
+  await audit(c.env, 'hub_client_updated', session.email, existing.site_id).run();
   return c.json({ client: clientView(required(await clientById(c, id))) });
 });
 
@@ -285,6 +326,32 @@ hubClients.post('/clients/:id/status', async (c) => {
     ),
   ]);
   return c.json({ client: clientView(required(await clientById(c, id))) });
+});
+
+// Deleting a client removes the commercial record. The portal tenant is a real
+// site with its own content, so it is not touched: it has to be deleted in the
+// master dashboard, where the media and routes are cleaned up as well.
+hubClients.delete('/clients/:id', async (c) => {
+  const session = await requireHub(c);
+  const id = c.req.param('id');
+  const client = required(await clientById(c, id), 'Clientul nu există.');
+  // Invoices are kept for accounting; they are detached from the client row by
+  // ON DELETE CASCADE, so a client with history cannot be removed silently.
+  const [history] = await all<{ n: number }>(
+    c.env,
+    'SELECT COUNT(*) AS n FROM agency_invoices WHERE client_id=?',
+    id,
+  );
+  if ((history?.n ?? 0) > 0)
+    return fail(
+      409,
+      'Clientul are facturi emise și nu poate fi șters: suspendă-l (kill-switch) ca să păstrezi istoricul.',
+    );
+  await c.env.DB.batch([
+    stmt(c.env, 'DELETE FROM clients WHERE id=?', id),
+    audit(c.env, 'hub_client_deleted', session.email, client.site_id),
+  ]);
+  return c.body(null, 204);
 });
 
 // Re-issuing a licence revokes the old one immediately: the lookup is by digest.
