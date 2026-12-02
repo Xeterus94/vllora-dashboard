@@ -173,12 +173,16 @@ export async function call(
           }),
       ...headers,
     },
+    // A string body is sent as it is: form_post callbacks (Apple) are urlencoded
+    // and must not be JSON-stringified on the way out.
     body:
       body === undefined
         ? undefined
         : multipart
           ? Buffer.from(await multipart.arrayBuffer())
-          : JSON.stringify(body),
+          : typeof body === 'string'
+            ? body
+            : JSON.stringify(body),
   });
   const contents = await response.text(),
     json = response.headers.get('content-type')?.includes('application/json')

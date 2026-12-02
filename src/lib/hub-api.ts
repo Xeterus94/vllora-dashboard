@@ -75,6 +75,20 @@ export const hubApi = {
       return data as { session: HubSession };
     }),
   me: () => hub<{ session: HubSession }>('/auth/me'),
+  // Which social buttons the login screen may show; a provider without its
+  // variables on the server is simply not offered. This one is mounted outside
+  // /api/hub (it must answer before there is a session), so it is not `hub()`.
+  oauthProviders: async () => {
+    const response = await fetch('/api/oauth/providers', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new HubError(response.status, 'Furnizori indisponibili.');
+    return (await response.json()) as {
+      configured: boolean;
+      providers: Record<string, boolean>;
+    };
+  },
   logout: () => hubEmpty('/auth/logout', 'POST'),
   overview: () => hub<HubOverview>('/overview'),
   clients: () =>

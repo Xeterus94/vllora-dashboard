@@ -13,7 +13,7 @@
     "db:init": "wrangler d1 migrations apply vllora_backoffice --remote",
     "db:local": "wrangler d1 migrations apply vllora_backoffice --config wrangler.dev.jsonc --local",
     "deploy": "npm run build && wrangler deploy",
-    "test": "npm run build && node --test scripts/integration.test.mjs scripts/hub.test.mjs scripts/cloudflare.test.mjs scripts/split-build.test.mjs",
+    "test": "npm run build && node --test scripts/integration.test.mjs scripts/hub.test.mjs scripts/oauth.test.mjs scripts/cloudflare.test.mjs scripts/split-build.test.mjs",
     "test:ui": "npm run build && node --test --test-concurrency=1 scripts/browser.test.mjs scripts/hub-browser.test.mjs",
     "build:master": "node scripts/build-master.mjs",
     "build:portal": "vite build"

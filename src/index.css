@@ -584,6 +584,10 @@ th {
   display: grid;
   gap: 17px;
 }
+.auth-card a.button {
+  text-decoration: none;
+  justify-content: center;
+}
 .auth-intro {
   display: grid;
   gap: 8px;

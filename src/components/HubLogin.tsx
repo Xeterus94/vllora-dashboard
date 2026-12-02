@@ -1,7 +1,22 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { LockKeyhole } from 'lucide-react';
 import { hubApi, HubError } from '../lib/hub-api';
 import { Alert, Field, VlloraLogo } from './PortalUI';
+
+// The server only reveals which providers have their variables set; the reasons
+// for a failed round trip come back as short codes, never as messages in the URL.
+const oauthErrors: Record<string, string> = {
+  cancelled: 'Autorizarea a fost anulată.',
+  invalid_state: 'Sesiunea de autorizare a expirat. Încearcă din nou.',
+  provider_failed: 'Furnizorul nu a confirmat autentificarea. Încearcă din nou.',
+  email_missing: 'Furnizorul nu a trimis o adresă de email verificată.',
+  email_not_allowed: 'Contul ales nu are acces la acest hub.',
+};
+
+const providerNames: Record<string, string> = {
+  google: 'Continuă cu Google',
+  apple: 'Continuă cu Apple',
+};
 
 // The agency login is deliberately separate from the portal login: it takes an
 // email, not a username, and it never offers "forgot password" — there is one
@@ -16,7 +31,25 @@ export function HubLogin({
   unconfigured?: string;
 }) {
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState(
+      // A failed social login arrives back here with a code, not a sentence.
+      () => oauthErrors[new URLSearchParams(window.location.search).get('oauth_error') ?? ''] ?? '',
+    ),
+    [providers, setProviders] = useState<string[]>([]);
+  useEffect(() => {
+    hubApi
+      .oauthProviders()
+      .then((value) =>
+        setProviders(
+          Object.entries(value.providers)
+            .filter(([, ready]) => ready)
+            .map(([name]) => name),
+        ),
+      )
+      // Without the endpoint the password form still works: social login is an
+      // extra door, not a requirement.
+      .catch(() => setProviders([]));
+  }, []);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -83,6 +116,20 @@ export function HubLogin({
               {busy ? 'Se verifică…' : 'Intră în hub'}
             </button>
           </form>
+        )}
+        {providers.length > 0 && (
+          <div className="stack" data-testid="hub-social">
+            <p className="muted">sau intră cu un cont aprobat</p>
+            {providers.map((name) => (
+              <a
+                key={name}
+                className="button secondary"
+                href={`/api/oauth/start/${name}`}
+              >
+                {providerNames[name] ?? `Continuă cu ${name}`}
+              </a>
+            ))}
+          </div>
         )}
       </div>
     </main>
