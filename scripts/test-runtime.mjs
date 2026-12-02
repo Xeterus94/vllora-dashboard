@@ -173,8 +173,8 @@ export async function call(
           }),
       ...headers,
     },
-    // A string body is sent as it is: form_post callbacks (Apple) are urlencoded
-    // and must not be JSON-stringified on the way out.
+    // A string body is sent as it is: a urlencoded body (a form post) must not
+    // be JSON-stringified on the way out.
     body:
       body === undefined
         ? undefined

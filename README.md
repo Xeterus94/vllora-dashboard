@@ -76,6 +76,12 @@ Testele pornesc un Workerd izolat cu baze efemere; nu porni aplicația separat. 
    | `CF_ACCOUNT_ID` + `CF_AE_API_TOKEN` | Analytics Engine SQL; token cu **Account → Analytics → Read** pentru contul respectiv |
    | `CF_API_TOKEN` | Opțional: automatizare rute și citirea certificatului SSL — **Zone:Read** (+ **Workers Routes:Edit** doar dacă vrei crearea automată a rutei) strict pe zonele administrate |
    | `RESEND_API_KEY` + `EMAIL_FROM` | Recuperare parolă; domeniu expeditor verificat în Resend cu înregistrările DNS cerute |
+   | `ADMIN_EMAIL` + `ADMIN_PASSWORD` | Operatorul hub-ului (`/hub`), nu un cont din D1. `ADMIN_EMAIL` este și prima adresă aprobată pentru login cu Google |
+   | `VLLORA_MASTER_SECRET` | Minim 32 de caractere; semnează linkurile SSO de 60 de secunde și criptează licențele din D1 (AES-GCM) |
+   | `VLLORA_OBLIO_EMAIL` + `VLLORA_OBLIO_SECRET` + `VLLORA_OBLIO_CIF` | Contul Oblio al agenției pentru facturile de mentenanță; opțional `VLLORA_OBLIO_SERIES` (implicit `FCT`) |
+   | `VLLORA_RESEND_KEY` + `VLLORA_SENDER_EMAIL` | Trimiterea facturilor către clienți (cheie Resend separată de cea a portalului, dacă vrei alt expeditor) |
+   | `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` | Login cu Google în hub; fără ele butonul nu apare și `/api/oauth/start/google` răspunde `503`. Redirect URI: `https://{platformă}/api/oauth/callback` |
+   | `VLLORA_ALLOWED_EMAILS` | Opțional: alte adrese aprobate pentru login-ul cu Google, separate prin virgulă; `ADMIN_EMAIL` e mereu aprobată |
 
 5. Rulează `npm run deploy`. Wrangler creează automat binding-ul `PASSWORD_KDF` la deploy prin migrația Durable Objects din `wrangler.jsonc`; nu este nevoie să creezi o resursă manual sau să modifici schema D1 pentru acest binding. Creează apoi contul pentru administrarea portalurilor, dacă nu există deja, și elimină `BOOTSTRAP_TOKEN`:
 
@@ -189,9 +195,9 @@ A doua ușă în același hub, pentru operatorii aprobați: aceeași sesiune KV,
 - **Acces**: doar `ADMIN_EMAIL` și adresele din `VLLORA_ALLOWED_EMAILS` (separate prin virgulă). Orice alt cont primește `email_not_allowed` și este trimis înapoi la `/hub/?oauth_error=…`, unde ecranul de login traduce codul în mesaj; tokenul nu rămâne niciodată în bara de adrese.
 - **Redirect URI** de înregistrat în Google Cloud Console: `https://{platformă}/api/oauth/callback`. Se deduce din originea cererii; dacă un proxy nu păstrează originea publică, se fixează cu `OAUTH_REDIRECT_URI`.
 
-Variabile pentru login cu Google: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` și opțional `VLLORA_ALLOWED_EMAILS`, `OAUTH_REDIRECT_URI`.
+Variabile pentru login cu Google: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` și opțional `VLLORA_ALLOWED_EMAILS`, `OAUTH_REDIRECT_URI`. Nu există login cu Apple: un singur buton social.
 
-Variabile necesare: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `VLLORA_MASTER_SECRET` (minim 32 de caractere), `VLLORA_OBLIO_EMAIL`, `VLLORA_OBLIO_SECRET`, `VLLORA_OBLIO_CIF`, opțional `VLLORA_OBLIO_SERIES` (implicit `FCT`) și `VLLORA_RESEND_KEY` + `VLLORA_SENDER_EMAIL`. Binding-ul KV `SESSIONS` trebuie creat înainte de deploy (`wrangler kv namespace create SESSIONS`). Migrarea tabelelor: `0010_agency_hub.sql` și `0011_presentation_projects.sql` (adaugă tipul `prezentare`; reconstruiește tabelele hub-ului, păstrând datele, pentru că SQLite nu poate lărgi un `CHECK` pe loc).
+Variabile necesare (detalii în tabelul de secrete de la **Publicare pe Cloudflare**): `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `VLLORA_MASTER_SECRET` (minim 32 de caractere), `VLLORA_OBLIO_EMAIL`, `VLLORA_OBLIO_SECRET`, `VLLORA_OBLIO_CIF`, opțional `VLLORA_OBLIO_SERIES` (implicit `FCT`) și `VLLORA_RESEND_KEY` + `VLLORA_SENDER_EMAIL`; pentru login social doar `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` și, opțional, `VLLORA_ALLOWED_EMAILS`. Binding-ul KV `SESSIONS` trebuie creat înainte de deploy (`wrangler kv namespace create SESSIONS`). Migrarea tabelelor: `0010_agency_hub.sql` și `0011_presentation_projects.sql` (adaugă tipul `prezentare`; reconstruiește tabelele hub-ului, păstrând datele, pentru că SQLite nu poate lărgi un `CHECK` pe loc).
 
 Pe site-ul clientului, verificarea licenței se face la pornire (Worker sau Pages Function):
 
