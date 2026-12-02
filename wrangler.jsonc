@@ -21,9 +21,13 @@
   "migrations": [{ "tag": "password-kdf-v1", "new_sqlite_classes": ["PasswordKdf"] }],
   "d1_databases": [{ "binding": "DB", "database_name": "vllora_backoffice", "database_id": "cd10bf6f-f38a-4752-b5e5-1ae960ec88f6", "migrations_dir": "worker/migrations" }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "vllora-media" }],
-  // The agency hub keeps its own sessions here, so a suspended tenant (refused by
-  // the portal's D1 auth) can never lock the operator out of the hub.
-  "kv_namespaces": [{ "binding": "SESSIONS", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }],
+  // The agency hub keeps its own sessions in the SESSIONS KV namespace (so a
+  // suspended tenant can never lock the operator out of the hub). Wrangler
+  // rejects a placeholder id, so the binding stays commented out until the
+  // namespace exists: run `npx wrangler kv namespace create SESSIONS`, then
+  // uncomment this line with the real id. Until then the hub reports that it is
+  // not configured and the rest of the portal keeps working.
+  // "kv_namespaces": [{ "binding": "SESSIONS", "id": "<id din wrangler kv namespace create>" }],
   // Optional: add the BRAND_CACHE namespace binding after provisioning it.
   "analytics_engine_datasets": [
     { "binding": "ANALYTICS", "dataset": "vllora_metrics" },
