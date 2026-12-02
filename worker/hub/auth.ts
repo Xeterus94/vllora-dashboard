@@ -42,6 +42,16 @@ const cookieOptions = (c: Ctx) => ({
 // Keys are digests, so a leaked KV listing cannot be replayed as cookies.
 const sessionKey = async (token: string) => `hub:session:${await hash(token)}`;
 
+// The deploy can legitimately run before the operator provisions the KV
+// namespace (see wrangler.jsonc), so "not configured yet" is a real state, not
+// an internal error: /auth/me answers 200 without a session and the login page
+// says what is missing instead of blaming the password.
+export const hubUnconfigured = (c: Ctx) =>
+  fail(
+    503,
+    'Hub-ul nu este configurat: lipsesc ADMIN_EMAIL, ADMIN_PASSWORD sau binding-ul SESSIONS.',
+  );
+
 export async function readSession(c: Ctx): Promise<HubSession | null> {
   if (!c.env.SESSIONS) return null;
   const token = getCookie(c, HUB_COOKIE);
@@ -53,17 +63,17 @@ export async function readSession(c: Ctx): Promise<HubSession | null> {
 export async function requireHub(c: Ctx): Promise<HubSession> {
   // A tenant hostname must never accept the agency cookie.
   if (c.get('tenant')) return fail(404, 'Ruta nu există.');
-  return (await readSession(c)) ?? fail(401, 'Autentificare necesară.');
+  const session = await readSession(c);
+  if (session) return session;
+  return hubConfigured(c.env)
+    ? fail(401, 'Autentificare necesară.')
+    : hubUnconfigured(c);
 }
 
 export const hubAuth = new Hono<Bindings>();
 
 hubAuth.post('/login', async (c) => {
-  if (!hubConfigured(c.env))
-    return fail(
-      503,
-      'Hub-ul nu este configurat: lipsesc ADMIN_EMAIL, ADMIN_PASSWORD sau binding-ul SESSIONS.',
-    );
+  if (!hubConfigured(c.env)) return hubUnconfigured(c);
   const body = await json(c, 4096);
   const email =
     typeof body.email === 'string'
@@ -114,7 +124,10 @@ hubAuth.post('/logout', async (c) => {
 hubAuth.get('/me', async (c) => {
   if (c.get('tenant')) return fail(404, 'Ruta nu există.');
   const session = await readSession(c);
-  if (!session) return fail(401, 'Autentificare necesară.');
+  if (!session)
+    return hubConfigured(c.env)
+      ? fail(401, 'Autentificare necesară.')
+      : hubUnconfigured(c);
   return c.json({
     session: {
       email: session.email,

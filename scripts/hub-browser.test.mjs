@@ -134,3 +134,23 @@ test(
     assert.equal(after, 401);
   },
 );
+
+// The deploy can run before the SESSIONS namespace exists (see wrangler.jsonc).
+// In that state the hub must say what is missing instead of offering a login
+// form that cannot succeed.
+test(
+  'Chromium: hub neconfigurat — spune ce lipsește, fără formular de login',
+  { timeout: 90000 },
+  async (t) => {
+    const env = await runtime({ kvNamespaces: { SESSIONS: null } });
+    t.after(() => env.close());
+    const browser = await launchChromium();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(`http://localhost:${env.port}/hub/`);
+    const note = page.getByRole('alert');
+    await note.waitFor();
+    assert.match(await note.innerText(), /nu este configurat/);
+    assert.equal(await page.getByRole('button', { name: 'Intră în hub' }).count(), 0);
+  },
+);

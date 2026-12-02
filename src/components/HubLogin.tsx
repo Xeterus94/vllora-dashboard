@@ -6,7 +6,15 @@ import { Alert, Field, VlloraLogo } from './PortalUI';
 // The agency login is deliberately separate from the portal login: it takes an
 // email, not a username, and it never offers "forgot password" — there is one
 // operator and their credentials live in the environment, not in the database.
-export function HubLogin({ onLogin }: { onLogin: () => void }) {
+export function HubLogin({
+  onLogin,
+  unconfigured = '',
+}: {
+  onLogin: () => void;
+  // Set when the API says the hub has no credentials/KV yet: the form is then
+  // useless, so it is replaced by the note about what is missing.
+  unconfigured?: string;
+}) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -49,29 +57,33 @@ export function HubLogin({ onLogin }: { onLogin: () => void }) {
           </p>
         </div>
         {error && <Alert>{error}</Alert>}
-        <form onSubmit={submit} className="stack">
-          <Field label="Email">
-            <input
-              name="email"
-              type="email"
-              autoComplete="username"
-              maxLength={254}
-              required
-            />
-          </Field>
-          <Field label="Parolă">
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              maxLength={256}
-              required
-            />
-          </Field>
-          <button className="button primary" disabled={busy}>
-            {busy ? 'Se verifică…' : 'Intră în hub'}
-          </button>
-        </form>
+        {unconfigured ? (
+          <Alert>{unconfigured}</Alert>
+        ) : (
+          <form onSubmit={submit} className="stack">
+            <Field label="Email">
+              <input
+                name="email"
+                type="email"
+                autoComplete="username"
+                maxLength={254}
+                required
+              />
+            </Field>
+            <Field label="Parolă">
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                maxLength={256}
+                required
+              />
+            </Field>
+            <button className="button primary" disabled={busy}>
+              {busy ? 'Se verifică…' : 'Intră în hub'}
+            </button>
+          </form>
+        )}
       </div>
     </main>
   );
