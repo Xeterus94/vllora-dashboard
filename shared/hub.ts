@@ -3,7 +3,9 @@
 // It is a separate registry from `sites` (which is the portal tenant), but a
 // client owns exactly one store domain, and that domain is the tenant host.
 
-export const projectTypes = ['ecommerce', 'booking'] as const;
+// Three kinds of work, in the agency's words: a shop, a booking site, or a
+// presentation site (services + contact, no cart and no calendar).
+export const projectTypes = ['ecommerce', 'booking', 'prezentare'] as const;
 export type ProjectType = (typeof projectTypes)[number];
 export const isProjectType = (value: unknown): value is ProjectType =>
   typeof value === 'string' && (projectTypes as readonly string[]).includes(value);
@@ -11,6 +13,7 @@ export const isProjectType = (value: unknown): value is ProjectType =>
 export const projectTypeLabels: Record<ProjectType, string> = {
   ecommerce: 'Magazin online',
   booking: 'Programări / rezervări',
+  prezentare: 'Prezentare',
 };
 
 export const clientStatuses = ['active', 'suspended'] as const;
@@ -99,5 +102,8 @@ export type LicenseState = (typeof licenseStates)[number];
 // A client is "connected" when it pinged in the last 24 hours.
 export const pingWindowMs = 24 * 60 * 60 * 1000;
 
-export const projectSiteType: Record<ProjectType, 'ecommerce' | 'appointments'> =
-  { ecommerce: 'ecommerce', booking: 'appointments' };
+// The portal blueprint a hub project turns into when its site is provisioned.
+export const projectSiteType: Record<
+  ProjectType,
+  'ecommerce' | 'appointments' | 'presentation'
+> = { ecommerce: 'ecommerce', booking: 'appointments', prezentare: 'presentation' };

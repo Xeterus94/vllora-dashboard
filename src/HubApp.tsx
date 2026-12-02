@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import './lib/hub-ui';
 import { HubDashboard } from './components/HubDashboard';
 import { HubLogin } from './components/HubLogin';
@@ -27,7 +28,14 @@ export default function HubApp() {
       })
       .finally(() => setLoading(false));
   }, []);
-  if (loading) return <p role="status">Se încarcă hub-ul…</p>;
+  if (loading)
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#f8f6fa]">
+        <p role="status" className="flex items-center gap-2 text-sm text-slate-500">
+          <LoaderCircle size={16} className="animate-spin" /> Se încarcă hub-ul…
+        </p>
+      </main>
+    );
   return session ? (
     <HubDashboard session={session} onLogout={() => setSession(null)} />
   ) : (

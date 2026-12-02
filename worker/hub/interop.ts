@@ -62,7 +62,14 @@ export async function provisionClient(
     return { status: 'already' as const, site_id: existing.id };
   }
   const siteId = `site_${random(12)}`,
-    siteType = client.project_type === 'ecommerce' ? 'ecommerce' : 'appointments',
+    // The hub project type decides the portal blueprint: a presentation client
+    // must not be provisioned as a booking site.
+    siteType =
+      client.project_type === 'ecommerce'
+        ? 'ecommerce'
+        : client.project_type === 'prezentare'
+          ? 'presentation'
+          : 'appointments',
     now = Date.now();
   // The portal account is created without a usable password: the operator sets
   // one from the master dashboard, exactly like any other client account.
