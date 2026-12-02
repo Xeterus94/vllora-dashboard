@@ -117,7 +117,7 @@ api.route('/admin', admin);
 // it with its own key); everything under /hub needs the KV-backed hub session.
 api.post('/public/verify-license', verifyLicense);
 api.route('/hub/auth', hubAuth);
-// Social login for the operator (Google, Apple): same KV session as the password
+// Social login for the operator (Google only): same KV session as the password
 // door, allow-listed by ADMIN_EMAIL + VLLORA_ALLOWED_EMAILS.
 api.route('/oauth', hubOAuth);
 const hub = new Hono<Bindings>();
