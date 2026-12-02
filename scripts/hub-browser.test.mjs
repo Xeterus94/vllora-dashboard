@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
-import bundledChromium from '@sparticuz/chromium';
+import { launchChromium } from './browser-launch.mjs';
 import { hubEmail, hubPassword, runtime } from './test-runtime.mjs';
 
 // The agency hub is its own page (/hub/), with its own login. This test walks
@@ -13,14 +12,7 @@ test(
   async (t) => {
     const env = await runtime();
     t.after(() => env.close());
-    const browser = await chromium.launch({
-      executablePath:
-        process.env.CHROMIUM_EXECUTABLE ||
-        (process.platform === 'linux'
-          ? await bundledChromium.executablePath()
-          : undefined),
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server'],
-    });
+    const browser = await launchChromium();
     t.after(() => browser.close());
     const origin = `http://localhost:${env.port}`;
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -80,31 +72,37 @@ test(
     await suspended.getByRole('button', { name: 'Reactivează' }).click();
     await page.getByRole('status').filter({ hasText: 'a fost reactivat' }).waitFor();
 
-    // The SSO button opens a real /admin link in a new tab (window.open).
-    const popup = page.waitForEvent('popup');
+    // The SSO button opens a real /admin link in a new tab. A real popup would
+    // need DNS for a client domain (and CI may have no network at all), so
+    // window.open is captured instead: what the hub owns is the exact URL it
+    // hands to the browser.
+    await page.evaluate(() => {
+      const opened = [];
+      Object.defineProperty(window, 'open', {
+        configurable: true,
+        value: (url) => {
+          opened.push(String(url));
+          return { focus() {} };
+        },
+      });
+      window.__opened = opened;
+    });
     const active = page.getByRole('row').filter({ hasText: 'Frizeria Test SRL' });
     await active
       .getByRole('button', { name: 'Administrează Site (Super Admin)' })
       .click();
-    const [sso] = await Promise.all([popup, page.waitForTimeout(500)]);
-    // The test browser has no DNS for a real client domain, so the new tab shows
-    // an error page — but the navigation request itself carries the exact URL the
-    // operator would land on, which is what the hub is responsible for.
-    const requested = sso.waitForRequest(() => true).catch(() => null);
-    await requested;
-    const ssoUrl = new URL(
-      (await requested)?.url() ?? sso.url() /* fallback: chromewebdata */,
-    );
-    if (ssoUrl.protocol !== 'chrome-error:') {
-      assert.equal(ssoUrl.hostname, 'frizeria-test.ro');
-      assert.equal(ssoUrl.pathname, '/admin');
-      assert.ok(ssoUrl.searchParams.get('vllora_token'));
-    }
-    await sso.close();
     await page
       .getByRole('status')
       .filter({ hasText: 'Link SSO generat pentru frizeria-test.ro' })
       .waitFor();
+    const opened = await page.evaluate(() => window.__opened ?? []);
+    assert.equal(opened.length, 1, 'exactly one SSO tab must be opened');
+    const ssoUrl = new URL(opened[0]);
+    assert.equal(ssoUrl.protocol, 'https:');
+    assert.equal(ssoUrl.hostname, 'frizeria-test.ro');
+    assert.equal(ssoUrl.pathname, '/admin');
+    // The token is a signed pair: payload.signature.
+    assert.match(ssoUrl.searchParams.get('vllora_token') ?? '', /^[\w-]+\.[\w-]+$/);
 
     // Tabs: billing and alerts are reachable and explain their empty state.
     await page.getByRole('button', { name: 'Facturare & SAGA' }).click();

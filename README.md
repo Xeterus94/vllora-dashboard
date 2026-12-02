@@ -61,10 +61,11 @@ Testele pornesc un Workerd izolat cu baze efemere; nu porni aplicația separat. 
    ```sh
    npx wrangler d1 create vllora_backoffice
    npx wrangler r2 bucket create vllora-media
-   npx wrangler kv namespace create BRAND_CACHE  # opțional
+   npx wrangler kv namespace create SESSIONS      # hub-ul agenției (sesiuni)
+   npx wrangler kv namespace create BRAND_CACHE   # opțional
    ```
 
-2. În `wrangler.jsonc` completează `database_id`. Dacă folosești KV, adaugă `"kv_namespaces": [{"binding":"BRAND_CACHE","id":"ID_UL_TĂU"}]`. Setează `APP_ORIGIN` și `MASTER_API_BASE` la originea HTTPS reală a platformei și configurează domeniul personalizat în Cloudflare (sau adaugă `routes: [{ pattern: "portal.domeniu.ro", custom_domain: true }]` în configurație). Lasă `assets.run_worker_first: true`: fără el, hostname-ul poate să nu fie verificat înainte de servirea shell-ului.
+2. În `wrangler.jsonc` completează `database_id`. Pentru hub, deblochează linia `kv_namespaces` cu `id`-ul primit de la `kv namespace create SESSIONS`: Wrangler refuză la deploy un `id` placeholder (`KV namespace 'REPLACE_WITH_KV_NAMESPACE_ID' is not valid`), deci cât timp namespace-ul nu există binding-ul rămâne comentat, iar `/hub` răspunde că nu este configurat — restul portalului funcționează normal. Dacă folosești KV, adaugă `"kv_namespaces": [{"binding":"BRAND_CACHE","id":"ID_UL_TĂU"}]`. Setează `APP_ORIGIN` și `MASTER_API_BASE` la originea HTTPS reală a platformei și configurează domeniul personalizat în Cloudflare (sau adaugă `routes: [{ pattern: "portal.domeniu.ro", custom_domain: true }]` în configurație). Lasă `assets.run_worker_first: true`: fără el, hostname-ul poate să nu fie verificat înainte de servirea shell-ului.
 3. Aplică `npm run db:init` **înainte de deploy**, după backup pentru o bază existentă. Migrațiile numerotate din `worker/migrations/` se aplică în ordine (cele mai recente sunt `0008_user_permissions.sql` (drepturile pe cont), `0009_site_type.sql` (tipul site-ului) și `0010_agency_hub.sql` (clienți, facturi și alerte pentru agenție)); `worker/schema.sql` este echivalentul pentru o **bază goală**. Pentru o instalare externă care are deja tabele dar nu are istoricul Wrangler, compară schema și aplică doar migrările lipsă (nu rula schema completă peste datele existente).
 4. Configurează secretele cu `npx wrangler secret put NUME` (niciun secret nu se pune în Git):
 

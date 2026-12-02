@@ -25,4 +25,25 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx playwright install-deps chromium
-      - run: npm run test:ui
+      - name: Teste de browser
+        run: npm run test:ui 2>&1 | tee browser-tests.log; exit ${PIPESTATUS[0]}
+      # Job logs live on a storage host that is not reachable from every
+      # environment, so a failing browser suite also republishes the tail of its
+      # output as an annotation on the check run, where it is always readable.
+      - name: Publică diagnosticul testelor de browser
+        if: failure()
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            let log = "";
+            try {
+              log = fs.readFileSync("browser-tests.log", "utf8");
+            } catch {}
+            if (!log) {
+              console.log("::error::Testele de browser nu au produs niciun log.");
+              process.exit(0);
+            }
+            const esc = (text) =>
+              text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+            console.log("::error::" + esc(log.slice(-4000)));
+          '
