@@ -33,6 +33,7 @@ import {
   useAlerts,
   useClients,
   useInvoices,
+  noteSignedOut,
   useOverview,
   useRefreshHub,
 } from '../lib/hub-query';
@@ -189,6 +190,10 @@ export function HubDashboard({
   // only then does the screen forget who the operator was.
   const logout = () =>
     void run(async () => {
+      // Order matters: the server session goes first, then the screen forgets
+      // the operator, and the cache must not treat the 401s in between as an
+      // expired session (they would reload the page mid-logout).
+      noteSignedOut();
       await hubApi.logout();
       onLogout();
     });

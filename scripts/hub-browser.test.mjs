@@ -157,8 +157,13 @@ test(
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByTestId('hub-logout').click();
     await page.getByRole('heading', { name: 'Bine ai revenit' }).waitFor();
+    // The login screen remembers a reason from the URL once, in an effect that
+    // clears the address bar; `waitFor` above can be satisfied by the first
+    // render, whose cleanup would then destroy the context mid-evaluate. Settle
+    // the screen (login form interactive) before touching the page again.
+    await page.getByRole('button', { name: 'Intră în hub' }).waitFor();
     const after = await page.evaluate(async () => {
-      const response = await fetch('/api/hub/overview');
+      const response = await fetch('/api/hub/auth/me');
       return response.status;
     });
     assert.equal(after, 401);

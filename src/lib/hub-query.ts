@@ -14,11 +14,19 @@ export const hubKeys = {
 
 const STALE_MS = 30 * 1000;
 
+// Set once the operator logged out on purpose: queries still in flight then get
+// a 401, and that is not an expired session, so it must not reload the page.
+let signedOut = false;
+export const noteSignedOut = () => {
+  signedOut = true;
+};
+
 export const createHubQueryClient = (onUnauthorized: () => void) => {
   const client = new QueryClient({
     queryCache: new QueryCache({
       // A session that ended is handled once, here, instead of in every screen.
       onError: (error) => {
+        if (signedOut) return;
         if (error instanceof HubError && error.status === 401) onUnauthorized();
       },
     }),
