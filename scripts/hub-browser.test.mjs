@@ -155,11 +155,11 @@ test(
   },
 );
 
-// Social login is only offered once the server has the variables: the buttons
-// are links to the real start route, and a provider without configuration is
-// simply absent rather than a button that fails.
+// The Google button only exists once the server has the variables: it is a link
+// to the real start route, and without configuration it is simply absent rather
+// than a button that fails.
 test(
-  'Chromium: hub login — butoanele sociale apar doar când sunt configurate',
+  'Chromium: hub login — butonul Google apare doar când este configurat',
   { timeout: 90000 },
   async (t) => {
     const env = await runtime({
@@ -175,17 +175,15 @@ test(
     await page.goto(`http://localhost:${env.port}/hub/`);
     const social = page.getByTestId('hub-social');
     await social.waitFor();
-    // Google is configured, Apple is not.
     const google = social.getByRole('link', { name: 'Continuă cu Google' });
     assert.equal(await google.getAttribute('href'), '/api/oauth/start/google');
-    assert.equal(await social.getByText('Continuă cu Apple').count(), 0);
     // The password door is untouched.
     assert.equal(await page.getByRole('button', { name: 'Intră în hub' }).count(), 1);
   },
 );
 
 test(
-  'Chromium: hub login — motivul refuzului social vine din codul URL-ului',
+  'Chromium: hub login — motivul refuzului Google vine din codul URL-ului',
   { timeout: 90000 },
   async (t) => {
     const env = await runtime();

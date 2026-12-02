@@ -75,18 +75,19 @@ export const hubApi = {
       return data as { session: HubSession };
     }),
   me: () => hub<{ session: HubSession }>('/auth/me'),
-  // Which social buttons the login screen may show; a provider without its
-  // variables on the server is simply not offered. This one is mounted outside
-  // /api/hub (it must answer before there is a session), so it is not `hub()`.
+  // Whether the Google button may be shown (its variables exist on the server).
+  // Mounted outside /api/hub because it must answer before there is a session,
+  // so it does not go through `hub()`.
   oauthProviders: async () => {
     const response = await fetch('/api/oauth/providers', {
       credentials: 'same-origin',
       cache: 'no-store',
     });
-    if (!response.ok) throw new HubError(response.status, 'Furnizori indisponibili.');
+    if (!response.ok)
+      throw new HubError(response.status, 'Login-ul cu Google este indisponibil.');
     return (await response.json()) as {
       configured: boolean;
-      providers: Record<string, boolean>;
+      providers: { google: boolean };
     };
   },
   logout: () => hubEmpty('/auth/logout', 'POST'),

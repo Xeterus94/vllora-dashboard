@@ -41,14 +41,9 @@ export interface Env {
   VLLORA_OBLIO_SERIES?: string;
   VLLORA_RESEND_KEY?: string;
   VLLORA_SENDER_EMAIL?: string;
-  // Social login for the operator. Apple's client secret is signed at request
-  // time (ES256) from these, so the .p8 key never leaves the Worker secret.
+  // Google login for the operator, plus the addresses allowed through it.
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
-  APPLE_TEAM_ID?: string;
-  APPLE_KEY_ID?: string;
-  APPLE_SERVICE_ID?: string;
-  APPLE_PRIVATE_KEY?: string;
   VLLORA_ALLOWED_EMAILS?: string;
   OAUTH_REDIRECT_URI?: string;
   // Local testing only: send provider traffic here instead of the real hosts.

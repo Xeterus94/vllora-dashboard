@@ -3,19 +3,14 @@ import { LockKeyhole } from 'lucide-react';
 import { hubApi, HubError } from '../lib/hub-api';
 import { Alert, Field, VlloraLogo } from './PortalUI';
 
-// The server only reveals which providers have their variables set; the reasons
-// for a failed round trip come back as short codes, never as messages in the URL.
+// A failed Google round trip comes back as a short code, never as a sentence in
+// the URL, so the reason cannot be spoofed by crafting a link.
 const oauthErrors: Record<string, string> = {
   cancelled: 'Autorizarea a fost anulată.',
   invalid_state: 'Sesiunea de autorizare a expirat. Încearcă din nou.',
-  provider_failed: 'Furnizorul nu a confirmat autentificarea. Încearcă din nou.',
-  email_missing: 'Furnizorul nu a trimis o adresă de email verificată.',
+  provider_failed: 'Google nu a confirmat autentificarea. Încearcă din nou.',
+  email_missing: 'Google nu a trimis o adresă de email verificată.',
   email_not_allowed: 'Contul ales nu are acces la acest hub.',
-};
-
-const providerNames: Record<string, string> = {
-  google: 'Continuă cu Google',
-  apple: 'Continuă cu Apple',
 };
 
 // The agency login is deliberately separate from the portal login: it takes an
@@ -35,20 +30,14 @@ export function HubLogin({
       // A failed social login arrives back here with a code, not a sentence.
       () => oauthErrors[new URLSearchParams(window.location.search).get('oauth_error') ?? ''] ?? '',
     ),
-    [providers, setProviders] = useState<string[]>([]);
+    // The button only exists when the server has the Google variables; without
+    // the endpoint the password form still works, so a failure hides it.
+    [googleReady, setGoogleReady] = useState(false);
   useEffect(() => {
     hubApi
       .oauthProviders()
-      .then((value) =>
-        setProviders(
-          Object.entries(value.providers)
-            .filter(([, ready]) => ready)
-            .map(([name]) => name),
-        ),
-      )
-      // Without the endpoint the password form still works: social login is an
-      // extra door, not a requirement.
-      .catch(() => setProviders([]));
+      .then((value) => setGoogleReady(Boolean(value.providers.google)))
+      .catch(() => setGoogleReady(false));
   }, []);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -117,18 +106,12 @@ export function HubLogin({
             </button>
           </form>
         )}
-        {providers.length > 0 && (
+        {googleReady && !unconfigured && (
           <div className="stack" data-testid="hub-social">
-            <p className="muted">sau intră cu un cont aprobat</p>
-            {providers.map((name) => (
-              <a
-                key={name}
-                className="button secondary"
-                href={`/api/oauth/start/${name}`}
-              >
-                {providerNames[name] ?? `Continuă cu ${name}`}
-              </a>
-            ))}
+            <p className="muted">sau intră cu un cont Google aprobat</p>
+            <a className="button secondary" href="/api/oauth/start/google">
+              Continuă cu Google
+            </a>
           </div>
         )}
       </div>

@@ -48,9 +48,7 @@ new_sqlite_classes = ["PasswordKdf"]
 #   wrangler secret put VLLORA_MASTER_SECRET
 #   wrangler secret put VLLORA_OBLIO_EMAIL / VLLORA_OBLIO_SECRET / VLLORA_OBLIO_CIF
 #   wrangler secret put VLLORA_RESEND_KEY / VLLORA_SENDER_EMAIL
-# Social login (optional; without them the buttons stay hidden):
+# Google login (optional; without it the button stays hidden):
 #   wrangler secret put GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
-#   wrangler secret put APPLE_TEAM_ID / APPLE_KEY_ID / APPLE_SERVICE_ID
-#   wrangler secret put APPLE_PRIVATE_KEY   # the .p8 contents, newlines allowed
 #   wrangler secret put VLLORA_ALLOWED_EMAILS
-# Register https://{host}/api/oauth/callback with Google and Apple (Services ID).
+# Register https://{host}/api/oauth/callback as an authorized redirect URI.
