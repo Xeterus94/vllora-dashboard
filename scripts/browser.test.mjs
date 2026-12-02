@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
-import bundledChromium from '@sparticuz/chromium';
+import { launchChromium } from './browser-launch.mjs';
 import {
   bootstrapToken,
   call,
@@ -19,18 +18,8 @@ test(
   async (t) => {
     const env = await runtime();
     t.after(() => env.close());
-    const browser = await chromium.launch({
-      executablePath:
-        process.env.CHROMIUM_EXECUTABLE ||
-        (process.platform === 'linux'
-          ? await bundledChromium.executablePath()
-          : undefined),
-      args: [
-        '--no-sandbox',
-        '--disable-dev-shm-usage',
-        '--no-proxy-server',
-        '--host-resolver-rules=MAP siteclient.com 127.0.0.1',
-      ],
+    const browser = await launchChromium({
+      args: ['--host-resolver-rules=MAP siteclient.com 127.0.0.1'],
     });
     t.after(() => browser.close());
     const masterOrigin = `http://localhost:${env.port}`,

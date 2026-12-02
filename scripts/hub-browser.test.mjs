@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
-import bundledChromium from '@sparticuz/chromium';
+import { launchChromium } from './browser-launch.mjs';
 import { hubEmail, hubPassword, runtime } from './test-runtime.mjs';
 
 // The agency hub is its own page (/hub/), with its own login. This test walks
@@ -13,14 +12,7 @@ test(
   async (t) => {
     const env = await runtime();
     t.after(() => env.close());
-    const browser = await chromium.launch({
-      executablePath:
-        process.env.CHROMIUM_EXECUTABLE ||
-        (process.platform === 'linux'
-          ? await bundledChromium.executablePath()
-          : undefined),
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server'],
-    });
+    const browser = await launchChromium();
     t.after(() => browser.close());
     const origin = `http://localhost:${env.port}`;
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
