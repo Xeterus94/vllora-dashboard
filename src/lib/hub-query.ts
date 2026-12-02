@@ -7,9 +7,10 @@ import { hubApi, HubError } from './hub-api';
 // and the client's state at once, and a stale card would lie about money.
 export const hubKeys = {
   overview: ['hub', 'overview'] as const,
-  clients: ['hub', 'clients'] as const,
+  clients: ['hub', 'tenants'] as const,
   invoices: ['hub', 'invoices'] as const,
   alerts: ['hub', 'alerts'] as const,
+  activity: ['hub', 'activity'] as const,
 };
 
 const STALE_MS = 30 * 1000;
@@ -54,13 +55,18 @@ export const useOverview = () =>
   });
 
 export const useClients = () =>
-  useQuery({ queryKey: hubKeys.clients, queryFn: () => hubApi.clients() });
+  useQuery({ queryKey: hubKeys.clients, queryFn: () => hubApi.tenants() });
 
 export const useInvoices = () =>
   useQuery({ queryKey: hubKeys.invoices, queryFn: () => hubApi.invoices() });
 
 export const useAlerts = () =>
   useQuery({ queryKey: hubKeys.alerts, queryFn: () => hubApi.alerts() });
+
+// The trail is read-only history: it changes only when the operator acts, so it
+// is refreshed with the rest of the hub instead of polling.
+export const useActivity = () =>
+  useQuery({ queryKey: hubKeys.activity, queryFn: () => hubApi.activity() });
 
 export const useRefreshHub = () => {
   const queryClient = useQueryClient();

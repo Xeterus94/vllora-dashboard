@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, LoaderCircle, LockKeyhole } from 'lucide-react';
+import { AlertCircle, LoaderCircle, Sparkles } from 'lucide-react';
 import { hubApi, HubError } from '../lib/hub-api';
+import { Button, Dot, fieldClass } from '../waas/ui';
 
 // A failed Google round trip comes back as a short code, never as a sentence in
 // the URL, so the reason cannot be spoofed by crafting a link.
@@ -29,7 +30,7 @@ const oauthErrors: Record<string, { title: string; detail: string }> = {
 };
 
 const GoogleMark = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0">
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 shrink-0">
     <path
       fill="#4285F4"
       d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.4a5.5 5.5 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.6-5.2 3.6-9.1z"
@@ -103,32 +104,33 @@ export function HubLogin({
   };
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f8f6fa] px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
+    <main className="waas-scroll grid min-h-screen place-items-center bg-canvas px-4 py-10">
+      <div className="w-full max-w-[420px] space-y-5">
         <header className="flex items-center gap-3">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#6b1c2e] text-[#f6e6bc] shadow-lg shadow-[#4f1220]/25">
-            <LockKeyhole size={22} />
+          <span className="grid size-10 place-items-center rounded-lg bg-accent text-[#1a1a1a]">
+            <Sparkles size={18} />
           </span>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#6b1c2e]/70">
-              Vllora Studio
+          <div className="min-w-0">
+            <p className="text-sm font-semibold leading-tight text-white">Vllora Studio</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#666666]">
+              WaaS OS · Master Control Plane
             </p>
-            <p className="text-lg font-semibold text-slate-900">Master Agency Hub</p>
           </div>
         </header>
 
-        <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8">
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Bine ai revenit
-            </h1>
-            <p className="text-sm text-slate-500">
-              Consola agenției: clienți, licențe, facturare și alerte tehnice.
+        <section className="waas-card space-y-5 p-6">
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold tracking-tight text-white">Bine ai revenit</h1>
+            <p className="text-[13px] text-[#8b8b8b]">
+              Consola agenției: tenanți WaaS, licențe, facturare Oblio și alerte tehnice.
             </p>
           </div>
 
           {unconfigured && (
-            <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+            <p
+              role="alert"
+              className="rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-[13px] text-warn"
+            >
               {unconfigured}
             </p>
           )}
@@ -136,18 +138,21 @@ export function HubLogin({
           {oauth && (
             <div
               role="alert"
-              className="flex gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900"
+              className="flex gap-2.5 rounded-lg border border-bad/30 bg-bad/10 p-3 text-bad"
             >
-              <AlertCircle size={18} className="mt-0.5 shrink-0" />
-              <div className="space-y-1 text-sm">
+              <AlertCircle size={16} className="mt-0.5 shrink-0" />
+              <div className="space-y-1 text-[12px]">
                 <p className="font-semibold">{oauth.title}</p>
-                <p className="text-rose-800/90">{oauth.detail}</p>
+                <p className="text-bad/85">{oauth.detail}</p>
               </div>
             </div>
           )}
 
           {error && (
-            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-900">
+            <p
+              role="alert"
+              className="rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-[13px] font-medium text-bad"
+            >
               {error}
             </p>
           )}
@@ -158,58 +163,53 @@ export function HubLogin({
                 <div className="space-y-4" data-testid="hub-social">
                   <a
                     href="/api/oauth/start/google"
-                    className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 no-underline transition hover:bg-slate-50"
+                    className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-line-soft bg-raised px-4 py-2.5 text-[13px] font-semibold text-white no-underline transition-colors duration-200 hover:border-[#4a4a4a] hover:bg-[#2f2f2f]"
                   >
                     <GoogleMark /> Continuă cu Google
                   </a>
-                  <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    <span className="h-px flex-1 bg-slate-200" /> sau cu parolă
-                    <span className="h-px flex-1 bg-slate-200" />
+                  <div className="flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.1em] text-[#666666]">
+                    <span className="h-px flex-1 bg-[#2a2a2a]" /> sau cu parolă
+                    <span className="h-px flex-1 bg-[#2a2a2a]" />
                   </div>
                 </div>
               )}
 
-              <form onSubmit={submit} className="space-y-4">
+              <form onSubmit={submit} className="space-y-3.5">
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                    Email
-                  </span>
+                  <span className="waas-label block">Email</span>
                   <input
                     name="email"
                     type="email"
                     autoComplete="username"
                     maxLength={254}
                     required
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#6b1c2e] focus:ring-2 focus:ring-[#6b1c2e]/15"
+                    placeholder="office@agentie.ro"
+                    className={fieldClass}
                   />
                 </label>
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                    Parolă
-                  </span>
+                  <span className="waas-label block">Parolă</span>
                   <input
                     name="password"
                     type="password"
                     autoComplete="current-password"
                     maxLength={256}
                     required
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#6b1c2e] focus:ring-2 focus:ring-[#6b1c2e]/15"
+                    className={fieldClass}
                   />
                 </label>
-                <button
-                  disabled={busy}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6b1c2e] px-4 py-3 text-sm font-semibold text-[#f6e6bc] transition hover:bg-[#57172a] disabled:opacity-60"
-                >
-                  {busy && <LoaderCircle size={16} className="animate-spin" />}
+                <Button tone="primary" type="submit" disabled={busy} className="w-full py-2.5">
+                  {busy && <LoaderCircle size={14} className="animate-spin" />}
                   {busy ? 'Se verifică…' : 'Intră în hub'}
-                </button>
+                </Button>
               </form>
             </>
           )}
         </section>
 
-        <p className="text-center text-xs text-slate-500">
-          Accesul este limitat la adresele aprobate ale agenției.
+        <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-[#666666]">
+          <Dot tone="ok" /> Acces limitat la adresele aprobate ale agenției · Cloudflare
+          Workers · D1 · R2
         </p>
       </div>
     </main>

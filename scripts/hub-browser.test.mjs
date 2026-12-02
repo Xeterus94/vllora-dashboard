@@ -31,29 +31,34 @@ test(
     await page.getByLabel('Parolă').fill(hubPassword);
     await page.getByRole('button', { name: 'Intră în hub' }).click();
     // The KPI cards are the landing surface of the dashboard.
-    await page.getByText('MRR lunar', { exact: true }).first().waitFor();
+    await page.getByText('Net MRR (abonamente WaaS)', { exact: true }).first().waitFor();
 
     // The four KPI cards the operator asked for.
-    for (const label of ['MRR lunar', 'Clienți activi', 'Facturi neîncasate', 'Alerte deschise'])
+    for (const label of [
+      'Net MRR (abonamente WaaS)',
+      'Tenanți activi',
+      'Facturi recurente restante',
+      'Sănătate API & alerte',
+    ])
       await page.getByText(label, { exact: true }).first().waitFor();
 
     // Navigation: the four areas are always one click apart, and Overview holds
     // the revenue chart plus the recent alerts.
-    await page.getByRole('button', { name: 'Clienți & Site-uri' }).click();
+    await page.getByRole('button', { name: 'Tenanți & Site-uri' }).click();
     await page.getByRole('button', { name: 'Overview' }).click();
-    await page.getByText('Facturi pe ultimele 6 luni').waitFor();
+    await page.getByText('WaaS Recurring Revenue Trend').waitFor();
     await page.getByRole('heading', { name: 'Alerte recente' }).waitFor();
 
     // Add a client through the real form.
-    await page.getByRole('button', { name: 'Clienți & Site-uri' }).click();
-    await page.getByRole('button', { name: 'Adaugă client' }).click();
+    await page.getByRole('button', { name: 'Tenanți & Site-uri' }).click();
+    await page.getByRole('button', { name: 'Provisionează Site WaaS' }).first().click();
     await page.getByLabel('Nume firmă').fill('Frizeria Test SRL');
-    await page.getByLabel('Domeniu magazin').fill('frizeria-test.ro');
-    await page.getByLabel('Tip proiect').selectOption('booking');
+    await page.getByLabel('Domeniu').fill('frizeria-test.ro');
+    await page.getByLabel('Blueprint WaaS').selectOption('booking');
     await page.getByLabel('Email contact').fill('contact@frizeria-test.ro');
     await page.getByLabel('Tarif lunar (RON)').fill('300');
-    await page.getByLabel('Ziua de facturare').fill('10');
-    await page.getByRole('button', { name: 'Creează clientul' }).click();
+    await page.getByLabel('Ziua facturării').fill('10');
+    await page.getByRole('button', { name: 'Creează clientul & licența' }).click();
 
     // The licence is shown once, with a copy button.
     const license = page.getByTestId('hub-license');
@@ -65,7 +70,9 @@ test(
     // The table shows the client, its type and the kill-switch.
     const row = page.getByRole('row').filter({ hasText: 'Frizeria Test SRL' });
     await row.waitFor();
-    assert.match(await row.innerText(), /Programări/);
+    // The pill uppercases the blueprint name, so the label is matched in the
+    // case it is rendered in.
+    assert.match(await row.innerText(), /PROGRAMĂRI/);
     assert.match(await row.innerText(), /300,00/);
 
     // Suspending is a kill-switch: the switch turns off, and the SSO button turns
@@ -73,7 +80,7 @@ test(
     await row.getByRole('switch').click();
     await page.getByRole('status').filter({ hasText: 'a fost suspendat' }).waitFor();
     const suspended = page.getByRole('row').filter({ hasText: 'Frizeria Test SRL' });
-    assert.match(await suspended.innerText(), /Suspendat/);
+    assert.match(await suspended.innerText(), /SUSPENDAT/);
     assert.equal(
       await suspended
         .getByRole('button', { name: 'Administrează Site (Super Admin SSO)' })
@@ -134,19 +141,23 @@ test(
     assert.match(ssoUrl.searchParams.get('vllora_token') ?? '', /^[\w-]+\.[\w-]+$/);
 
     // Billing and alerts are reachable and explain their empty state.
-    await page.getByRole('button', { name: 'Facturare & SAGA' }).click();
+    await page.getByRole('button', { name: 'WaaS Billing & SAGA' }).click();
     await page.getByTestId('invoice-run').waitFor();
     await page.getByText('Nu există facturi emise.').waitFor();
-    await page.getByRole('button', { name: 'Alerte & Monitorizare' }).click();
+    await page.getByRole('button', { name: 'Uptime & API Alerts' }).click();
     await page.getByText(/Nicio alertă/).waitFor();
 
-    // The dashboard is usable on a phone, like the rest of the product.
+    // The dashboard is usable on a phone, like the rest of the product. Under
+    // `lg` the 224px sidebar slides away, so the menu is opened first — the
+    // navigation is never hidden behind a gesture.
     for (const [width, height] of [
       [320, 640],
       [768, 1024],
     ]) {
       await page.setViewportSize({ width, height });
-      await page.getByRole('button', { name: 'Clienți & Site-uri' }).click();
+      const menu = page.getByRole('button', { name: 'Deschide meniul' });
+      if (await menu.isVisible()) await menu.click();
+      await page.getByRole('button', { name: 'Tenanți & Site-uri' }).click();
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );

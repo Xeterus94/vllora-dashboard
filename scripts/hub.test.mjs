@@ -401,6 +401,50 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
     env.ssoCookie = redeemed.cookie;
   });
 
+  await t.test('consola: tenanți, jurnal operator, ștergere refuzată cu facturi', async () => {
+    // The control plane's table reads the tenant state next to the licence.
+    const tenants = await hub('/tenants', { cookie });
+    assert.equal(tenants.status, 200);
+    const tenant = tenants.json.tenants.find((row) => row.id === env.client.id);
+    assert.equal(tenant.status, 'active');
+    // No Cloudflare token in tests, so TLS is "unknown", never "insecure".
+    assert.equal(tenant.ssl_active, null);
+
+    // Editing a client writes the operator's trail.
+    const renamed = await hub(`/clients/${env.client.id}`, {
+      method: 'PATCH',
+      body: { contact_name: 'Maria Popescu' },
+      cookie,
+    });
+    assert.equal(renamed.status, 200);
+    const activity = await hub('/activity', { cookie });
+    assert.equal(activity.status, 200);
+    const labels = activity.json.activity.map((item) => item.action);
+    assert.ok(labels.includes('hub_client_updated'), 'the edit must be journaled');
+    assert.ok(labels.includes('hub_client_created'), 'the creation must be journaled');
+    // The client's own file reads its history too.
+    const own = await hub(`/clients/${env.client.id}/activity`, { cookie });
+    assert.equal(own.status, 200);
+    assert.ok(own.json.activity.length > 0);
+    assert.equal((await hub('/clients/nope/activity', { cookie })).status, 404);
+
+    // A client with invoices is kept: the kill-switch is the way to stop it.
+    const blockedDelete = await hub(`/clients/${env.client.id}`, { method: 'DELETE', cookie });
+    assert.equal(blockedDelete.status, 409);
+    assert.match(blockedDelete.json.error, /facturi/);
+
+    // A client without history can be removed.
+    const extra = await hub(
+      '/clients',
+      send({ company_name: 'Test Ștergere SRL', store_domain: 'sters.ro', monthly_fee: 0 }),
+    );
+    assert.equal(extra.status, 201);
+    const removed = await hub(`/clients/${extra.json.client.id}`, { method: 'DELETE', cookie });
+    assert.equal(removed.status, 204);
+    assert.equal((await hub(`/clients/${extra.json.client.id}`, { method: 'DELETE', cookie })).status, 404);
+  });
+
+
   await t.test('hub-ul nu acceptă cookie-ul pe un domeniu de client', async () => {
     const onTenant = await call(
       env.mf,
