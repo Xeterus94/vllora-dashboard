@@ -97,7 +97,7 @@ Testele pornesc un Workerd izolat cu baze efemere; nu porni aplicația separat. 
 
 ### Conectarea unui site de client găzduit în Pages
 
-Ghid pas cu pas, cu prompt gata de copiat pentru agentul care lucrează pe site-ul clientului: [docs/prompt-admin.md](docs/prompt-admin.md).
+Contractul de integrare (endpoint-uri, permisiuni, CSRF, checklist de verificare) și promptul gata de copiat pentru agentul care lucrează pe site-ul clientului: [docs/prompt-admin.md](docs/prompt-admin.md).
 
 Aplicația `/admin` nu mai există: un domeniu de client **nu** mai servește nicio interfață de administrare. Site-ul își păstrează paginile proprii și apelează API-ul platformei.
 
