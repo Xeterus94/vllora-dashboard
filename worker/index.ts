@@ -1,11 +1,5 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import {
-  portalBrandAttribute,
-  portalIcon,
-  portalTitle,
-  type PortalBrand,
-} from '../shared/portal-brand';
 import { PORTAL_ADMIN_PATH } from '../shared/portal-paths';
 import { storedPermissions, type Permission } from '../shared/permissions';
 import { admin } from './admin';
@@ -72,9 +66,16 @@ worker.use('*', async (c, next) => {
   c.set('host', host);
   c.set('tenant', null);
   if (!platformHost(c.env, host)) {
-    // The hub's SSO link is redeemed on the client's own hostname; it is the one
-    // API path a tenant may call outside the /admin prefix.
-    if (!mounted && path !== '/api/sso')
+    // A tenant host resolves that site; everything else (traffic collection, the
+    // hub's SSO redemption, and the client API a site's own integration calls)
+    // lives under /api/ and needs no /admin prefix any more.
+    if (
+      !mounted &&
+      path !== '/api/sso' &&
+      !path.startsWith('/api/') &&
+      !path.startsWith('/media/') &&
+      path !== '/track.js'
+    )
       return fail(404, 'Portalul nu există pe această cale.');
     const tenant = await stmt(
       c.env,
@@ -159,7 +160,7 @@ const allow = (c: Ctx, permission: Permission) => {
     return fail(403, 'Nu ai permisiunea necesară pentru această acțiune.');
 };
 portal.get('/me', (c) =>
-  c.json({ site: siteView(c.env, c.get('tenant')!, false, '/admin') }),
+  c.json({ site: siteView(c.env, c.get('tenant')!) }),
 );
 portal.get('/stats', async (c) => {
   allow(c, 'stats');
@@ -198,11 +199,11 @@ portal.put('/content', (c) => {
 });
 portal.get('/media', (c) => {
   allow(c, 'media');
-  return listMedia(c, tenantId(c), '/admin');
+  return listMedia(c, tenantId(c));
 });
 portal.post('/media', (c) => {
   allow(c, 'media');
-  return upload(c, tenantId(c), '/admin');
+  return upload(c, tenantId(c));
 });
 portal.delete('/media/:id', (c) => {
   allow(c, 'media');
@@ -226,6 +227,8 @@ worker.on(['GET', 'HEAD'], '/media/*', (c) => {
     return fail(404, 'Imaginea nu există.');
   return serveMedia(c, key);
 });
+// The staff shells (portal-admin, hub, master). A tenant host never gets one:
+// the client-facing /admin app is gone, so there is no tenant brand to inject.
 async function shell(c: Ctx, path = '/index.html') {
   const asset = await c.env.ASSETS.fetch(
     new Request(new URL(path, c.req.url), { method: c.req.method }),
@@ -238,79 +241,20 @@ async function shell(c: Ctx, path = '/index.html') {
       (path === '/index.html' && !c.get('tenant') ? '; frame-src https:' : '') +
       (dev(c.env) ? '' : "; frame-ancestors 'none'"),
   );
-  const tenant = c.get('tenant');
-  if (!tenant || !asset.ok) return response;
-  const brand: PortalBrand = {
-    name: tenant.name,
-    primary_color: tenant.primary_color,
-    secondary_color: tenant.secondary_color,
-    accent_color: tenant.accent_color,
-    scheme: tenant.scheme,
-    logo_url: tenant.object_key
-      ? publicMediaUrl(c.env, tenant.object_key, '/admin')
-      : null,
-    favicon_url: tenant.favicon_key
-      ? publicMediaUrl(c.env, tenant.favicon_key, '/admin')
-      : null,
-  };
-  // The tab icon is the site's logo, so the shell renders the client brand and
-  // never flashes the platform logo before /auth/me answers.
-  const icon = portalIcon(brand, './assets/vllora-logo.svg');
-  // The source asset is shared, but the HTML representation is specific to the host.
+  // The source asset is shared between the shells, so no ETag may leak across them.
   response.headers.delete('ETag');
   response.headers.delete('Content-Length');
-  if (c.req.method === 'HEAD') return response;
-  return new HTMLRewriter()
-    .on('title', {
-      element: (element) => {
-        element.setInnerContent(portalTitle(brand.name));
-      },
-    })
-    .on('link[rel=icon]', {
-      element: (element) => {
-        element.setAttribute('href', icon);
-        element.removeAttribute('type');
-      },
-    })
-    .on('#root', {
-      element: (element) => {
-        element.setAttribute(
-          portalBrandAttribute,
-          encodeURIComponent(JSON.stringify(brand)),
-        );
-      },
-    })
-    .transform(response);
+  return response;
 }
 function portalAsset(c: Ctx, prefix: string) {
   const url = new URL(c.req.url);
   url.pathname = url.pathname.slice(prefix.length);
   return c.env.ASSETS.fetch(new Request(url, c.req.raw));
 }
-worker.on(['GET', 'HEAD'], '/', async (c) => {
-  const url = new URL(c.req.url);
-  if (c.get('tenant')) {
-    if (url.pathname === '/admin') {
-      // A hub SSO link arrives as /admin?vllora_token=… and must keep its query
-      // string when the trailing slash is added, or the token is lost.
-      const token = url.searchParams.get('vllora_token');
-      return token
-        ? c.redirect(
-            `/admin/?vllora_token=${encodeURIComponent(token)}`,
-            308,
-          )
-        : c.redirect('/admin/' + url.search, 308);
-    }
-    if (url.searchParams.has('vllora_token')) {
-      // Redeem before the shell renders and redirect to a clean URL: the token
-      // is single-use in practice and never ends up in the browser history.
-      const redeemed = await redeemSso(c);
-      if (redeemed.ok)
-        return c.redirect('/admin/', 303);
-      return redeemed;
-    }
-    return shell(c);
-  }
+worker.on(['GET', 'HEAD'], '/', (c) => {
+  // A tenant host no longer has an admin surface; the master host gets the
+  // master console. This route used to redirect /admin?vllora_token=… here.
+  if (c.get('tenant')) return fail(404, 'Ruta nu există.');
   return shell(c, '/master/index.html');
 });
 const portalAdminPrefix = PORTAL_ADMIN_PATH.slice(0, -1);
@@ -340,9 +284,6 @@ worker.on(['GET', 'HEAD'], PORTAL_ADMIN_PATH, (c) =>
 );
 worker.on(['GET', 'HEAD'], `${PORTAL_ADMIN_PATH}assets/*`, (c) =>
   staffOnly(c, () => portalAsset(c, portalAdminPrefix)),
-);
-worker.on(['GET', 'HEAD'], '/assets/*', (c) =>
-  c.get('tenant') ? portalAsset(c, '/admin') : fail(404, 'Ruta nu există.'),
 );
 
 export default {

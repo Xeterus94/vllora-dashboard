@@ -30,8 +30,11 @@ const RESET_TTL = 30 * 60 * 1000;
 const MINUTE = 60 * 1000;
 const generic =
   'Dacă există un cont eligibil, vei primi un email de recuperare.';
+// Client sessions no longer live under /admin (that app is gone): the cookie is
+// site-wide so an integration on the tenant's own domain can use the API. The
+// host column on `sessions` is what keeps one site's cookie useless on another.
 const cookieOptions = (c: Ctx) => ({
-  path: c.get('tenant') ? '/admin' : '/',
+  path: '/',
   httpOnly: true,
   sameSite: 'Lax' as const,
   secure:
@@ -125,7 +128,7 @@ const identity = (c: Ctx, user: User) => {
     user: userView(user),
     site: tenant
       ? {
-          ...siteView(c.env, tenant, false, '/admin'),
+          ...siteView(c.env, tenant),
           ...(user.must_change_password ? { notes: '' } : {}),
         }
       : null,
@@ -327,7 +330,7 @@ auth.post('/forgot-password', async (c) => {
   if (!(await rate(c.env, `forgot:user:${u.id}`, 3, 60 * MINUTE)))
     return response();
   const link = tenant
-    ? new URL(`https://${host}/admin/`)
+    ? new URL(`https://${host}/`)
     : new URL(PORTAL_ADMIN_PATH, origin);
   const token = random(),
     digest = await hash(token);

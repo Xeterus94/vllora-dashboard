@@ -342,9 +342,10 @@ test(
       .bind(id)
       .first();
     assert.equal(detail.annual_cents, 10999);
+    // A published portfolio site no longer has an admin shell either.
     assert.equal(
       (await call(env.mf, 'https://portfolio.example.com', '/admin/')).status,
-      200,
+      404,
     );
     assert.equal(
       (
@@ -415,15 +416,17 @@ test(
     assert.equal(site.scheme, 'dark');
     assert.match(site.logo_url, /^https:\/\/images\.example\.com\/sites\//);
     assert.equal(site.route_status, 'active');
+    // The site delegates only what it still uses: its API, tracking and media.
     assert.deepEqual(
       routeList.map((r) => r.pattern),
-      [`${brand}/admin*`],
+      ['/api/*', '/track.js', '/media/*'].map((p) => `${brand}${p}`),
     );
     assert.equal(
       (await admin(`/sites/${siteId}/sync-route`, 'POST')).json.status,
       'active',
     );
-    assert.equal(routeList.length, 1);
+    // A second sync is idempotent: the three delegated routes already exist.
+    assert.equal(routeList.length, 3);
     const certificate = await admin(`/sites/${siteId}/certificate`);
     assert.equal(certificate.status, 200, certificate.contents);
     // Only the pack that covers the site domain is reported.
@@ -444,32 +447,15 @@ test(
       ).status,
       200,
     );
+    // The client-facing app is gone: no shell, no branding rewrite on a tenant
+    // host. Its API stays, and still refuses an anonymous caller.
     const tenant = await call(env.mf, `https://${brand}`, '/admin/');
-    assert.equal(tenant.status, 200);
-    assert.match(
-      tenant.contents,
-      /<title>Contractul de brand · Admin Dashboard<\/title>/,
-    );
-    const publicBrand = JSON.parse(
-      decodeURIComponent(
-        tenant.contents.match(/data-portal-brand="([^"]+)"/)[1],
-      ),
-    );
-    assert.deepEqual(publicBrand, {
-      name: 'Contractul de brand',
-      primary_color: '#123456',
-      secondary_color: '#abcdef',
-      accent_color: '#f6e6bc',
-      scheme: 'dark',
-      logo_url: site.logo_url,
-      favicon_url: null,
-    });
-    assert.match(tenant.headers.get('cache-control'), /no-store/);
-    assert.doesNotMatch(tools.contents, /data-portal-brand/);
+    assert.equal(tenant.status, 404);
     assert.equal(
-      (await call(env.mf, `https://${brand}`, '/admin/api/portal/me')).status,
+      (await call(env.mf, `https://${brand}`, '/api/portal/me')).status,
       401,
     );
+    assert.doesNotMatch(tools.contents, /data-portal-brand/);
     for (const path of [
       '/portal-admin/',
       '/admin/portal-admin/',
@@ -650,10 +636,8 @@ test(
       (await root(`/api/content?site=${brand}`)).json.businessName,
       'Nume comercial',
     );
-    assert.match(
-      (await customer('/admin/')).contents,
-      /Contractul de brand · Admin Dashboard/,
-    );
+    // The published site is served without any admin shell.
+    assert.equal((await customer('/admin/')).status, 404);
 
     assert.equal(
       (

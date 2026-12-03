@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { PortalBrand } from '../../shared/portal-brand';
 import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole } from 'lucide-react';
-import { mount, request, type Identity } from '../lib/api';
-import { brandStyle, portalIconUrl, setTabIcon } from '../lib/brand';
-import { Alert, Field, TenantBrand, VlloraLogo, useAction } from './PortalUI';
+import { request, type Identity } from '../lib/api';
+import { brandStyle } from '../lib/brand';
+import { Alert, Field, VlloraLogo, useAction } from './PortalUI';
 
 const passwordHint =
   'Minimum 10 caractere, cu majusculă, minusculă, cifră și simbol.';
@@ -33,10 +33,9 @@ export function AuthScreens({
       setNotice('');
     }
   }, [resetToken]);
-  const brand = identity?.site ?? portalBrand;
-  useEffect(() => {
-    if (mount) setTabIcon(portalIconUrl(brand));
-  }, [mount, brand?.logo_url, brand?.favicon_url]);
+  // The staff console keeps the platform mark: the client-facing brand header
+  // was part of /admin, which no longer exists.
+  const brand = portalBrand;
   const changing = !!identity?.must_change_password && mode !== 'reset';
   const title = changing
     ? 'Setează-ți parola'
@@ -102,17 +101,13 @@ export function AuthScreens({
       style={brandStyle(brand)}
     >
       <div className="auth-card">
-        {mount ? (
-          <TenantBrand site={brand} />
-        ) : (
-          <div className="brand-lockup">
-            <VlloraLogo />
-            <div>
-              <span className="eyebrow">Vllora Studio</span>
-              <p>Administrare portaluri client</p>
-            </div>
+        <div className="brand-lockup">
+          <VlloraLogo />
+          <div>
+            <span className="eyebrow">Vllora Studio</span>
+            <p>Administrare portaluri client</p>
           </div>
-        )}
+        </div>
         <div className="auth-intro">
           <span className="auth-icon">
             {changing || mode === 'reset' ? (

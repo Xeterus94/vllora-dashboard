@@ -183,38 +183,18 @@ test(
           .prepare('UPDATE sites SET notes=? WHERE id=?')
           .bind('Private tenant note', site.id)
           .run();
-        const shell = must(await a('/admin/'), 200);
-        const branding = (html) =>
-          JSON.parse(
-            decodeURIComponent(html.match(/data-portal-brand="([^"]+)"/)[1]),
-          );
-        assert.match(
-          shell.contents,
-          /<title>Primul site · Admin Dashboard<\/title>/,
-        );
-        assert.equal(branding(shell.contents).name, 'Primul site');
-        assert.ok(
-          !shell.contents.includes(site.id) &&
-            !shell.contents.includes(site.tracking_token),
-        );
-        assert.doesNotMatch(shell.contents, /Private tenant note/);
-        const secondShell = must(await b('/admin/'), 200);
-        assert.equal(
-          branding(secondShell.contents).name,
-          'Al doilea site & <Nord> "RO"',
-        );
-        assert.doesNotMatch(secondShell.contents, /<Nord>|Primul site/);
-        assert.match(shell.headers.get('referrer-policy'), /no-referrer/);
-        const asset = shell.contents.match(/src="\.\/assets\/([^"]+)/)?.[1];
-        assert.ok(asset);
-        must(await a(`/admin/assets/${asset}`), 200);
-        must(await a('/admin'), 308);
+        // The client-facing admin app is gone: no shell, no bundle, no branding
+        // rewrite on any tenant host. Its API stays available.
+        must(await a('/admin/'), 404);
+        must(await a('/admin'), 404);
+        must(await b('/admin/'), 404);
         must(await a('/administrator'), 404);
+        must(await a('/assets/vllora-logo.svg'), 404);
         must(
           await call(mf, 'http://siteclient.com.other-client.com', '/admin/'),
           404,
         );
-        must(await call(mf, 'http://admin.siteclient.com', '/admin/'), 200);
+        must(await call(mf, 'http://admin.siteclient.com', '/admin/'), 404);
         must(await p('/admin/'), 404);
         must(
           await a(
@@ -253,7 +233,7 @@ test(
         assert.equal(issued.json.must_change_password, true);
         assert.match(
           issued.headers.get('set-cookie'),
-          /Path=\/admin;.*HttpOnly.*SameSite=Lax/i,
+          /Path=\/;.*HttpOnly.*SameSite=Lax/i,
         );
         const extra = must(await clientLogin(temp), 200).cookie;
         must(await a(`${portal}/stats`, { cookie: client }), 403);
@@ -574,7 +554,7 @@ test(
         assert.equal(published.content.documents[0].name, 'preturi.pdf');
         assert.equal(
           published.content.documents[0].url,
-          `${platform}${doc.url.replace(/^\/admin/, '')}`,
+          `${platform}${doc.url}`,
         );
         assert.doesNotMatch(
           JSON.stringify(published),
@@ -605,7 +585,7 @@ test(
         ).json;
         assert.equal(
           savedByStaff.content.heroMedia.url,
-          logo.url.replace(/^\/admin/, ''),
+          logo.url,
         );
         must(
           await publish(
@@ -988,7 +968,7 @@ test(
         assert.deepEqual(received[0].to, ['fixture@example.com']);
         assert.match(
           received[0].text,
-          /https:\/\/siteclient\.com\/admin\/#reset=[\da-f]{64}/,
+          /https:\/\/siteclient\.com\/#reset=[\da-f]{64}/,
         );
         const token = received[0].text.match(/#reset=([\da-f]{64})/)[1];
         must(await reset(second, token, 'NewClient1!'), 400);
@@ -1125,7 +1105,7 @@ test(
         const removed = must(await a(logo.url), 200);
         assert.ok(removed.contents);
         must(await adminCall(`/sites/${site.id}`, { method: 'DELETE' }), 200);
-        must(await p(logo.url.replace('/admin', '')), 404);
+        must(await p(logo.url), 404);
         must(await a('/admin/'), 404);
         assert.ok(
           must(await adminCall('/audit'), 200).json.entries.some(

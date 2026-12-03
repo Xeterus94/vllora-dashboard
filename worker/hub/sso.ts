@@ -215,8 +215,10 @@ export async function redeemSso(c: Ctx) {
       ),
     ]);
   if (!inserted.meta.changes) return fail(503, 'Sesiunea SSO nu a putut fi creată.');
+  // The session must be usable by the site's own integration, which lives on the
+  // tenant domain outside any /admin prefix; host scoping keeps it site-local.
   setCookie(c, SID, session, {
-    path: '/admin',
+    path: '/',
     httpOnly: true,
     sameSite: 'Lax',
     secure:

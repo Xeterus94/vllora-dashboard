@@ -27,23 +27,47 @@ test(
     const master = await browser.newPage({
       viewport: { width: 1440, height: 900 },
     });
-    const client = await browser.newPage({
-      viewport: { width: 390, height: 844 },
-      isMobile: true,
-      deviceScaleFactor: 1,
-      hasTouch: true,
-    });
     master.setDefaultTimeout(8000);
-    client.setDefaultTimeout(8000);
     const pageErrors = [];
     master.on('pageerror', (e) => pageErrors.push(e.message));
-    client.on('pageerror', (e) => pageErrors.push(e.message));
     const login = async (page, username, password) => {
       await page.getByLabel('Utilizator', { exact: true }).fill(username);
       await page.getByLabel('Parolă', { exact: true }).fill(password);
       await page
         .getByRole('button', { name: 'Autentifică-te', exact: true })
         .click();
+    };
+    // A client account logs in through the API now: the /admin page it used to
+    // type into is gone, but the session, its host scope and its permissions are
+    // unchanged. Same-origin fetches from the tenant page keep the cookie.
+    const clientLoginOnTenant = async (browser, origin, user, temp, password) => {
+      const page = await browser.newPage();
+      await page.goto(`${origin}/`);
+      const result = await page.evaluate(
+        async ({ user, temp, password }) => {
+          const post = (path, body) =>
+            fetch(path, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            });
+          const login = await post('/api/auth/login', {
+            username: user,
+            password: temp,
+          });
+          if (!login.ok) throw new Error(`login ${login.status}`);
+          const change = await post('/api/auth/change-password', {
+            current_password: temp,
+            new_password: password,
+          });
+          if (!change.ok)
+            throw new Error(`change ${change.status} ${await change.text()}`);
+          return change.status;
+        },
+        { user, temp, password },
+      );
+      assert.equal(result, 200);
+      return page;
     };
     assert.equal(
       (
@@ -797,532 +821,40 @@ test(
       .getByRole('button', { name: 'Logo actual', exact: true })
       .waitFor();
 
-    // The tab icon follows the client logo as soon as one is stored, so the
-    // shell never shows the platform logo for a branded portal.
-    const brandedPortal = await call(env.mf, tenantOrigin, '/admin/');
-    assert.match(
-      brandedPortal.contents,
-      /rel="icon" href="[^"]*\/media\/sites\//,
-      'the shell should use the client logo for the tab icon',
-    );
-    // With no logo and no favicon the icon falls back to the site initials in the
-    // site colour, never to the platform mark.
-    await env.db
-      .prepare('UPDATE sites SET logo_media_id=NULL, favicon_media_id=NULL WHERE domain=?')
-      .bind('siteclient.com')
-      .run();
-    const initialsPortal = await call(env.mf, tenantOrigin, '/admin/');
-    const initialsIcon = decodeURIComponent(
-      initialsPortal.contents.match(/rel="icon" href="([^"]+)"/)[1],
-    );
-    assert.match(initialsIcon, /^data:image\/svg\+xml,/);
-    assert.match(initialsIcon, />BS</, 'the icon should show the site initials');
-    assert.match(initialsIcon, /fill="#6b1c2e"/, 'the icon should use the site colour');
-    assert.doesNotMatch(initialsPortal.contents, /vllora-logo\.svg"/);
-    // Only a portal with no brand information at all keeps the platform mark.
-    const platformPortal = portalIcon(
-      { name: '', primary_color: '' },
-      './assets/vllora-logo.svg',
-    );
-    assert.equal(platformPortal, './assets/vllora-logo.svg');
-    // The dedicated favicon is uploaded below, so only the logo is restored here.
-    await env.db
-      .prepare("UPDATE sites SET logo_media_id=? WHERE domain='siteclient.com'")
-      .bind(masterResult.item.id)
-      .run();
-    const defaultIcon = await call(
-      env.mf,
-      tenantOrigin,
-      `/admin/assets/${logoFile}`,
-    );
-    assert.equal(defaultIcon.status, 200);
-    assert.equal(defaultIcon.headers.get('content-type'), 'image/svg+xml');
-    // A separate favicon can still be configured, but it must not replace the
-    // logo as the tab icon. Upload one more image and assign it as favicon.
-    await master
-      .getByLabel('Destinația imaginii', { exact: true })
-      .selectOption('favicon');
-    const faviconUpload = master.waitForResponse(
-      (r) => r.url().includes('/media') && r.request().method() === 'POST',
-    );
-    await master
-      .getByLabel('Alege imagini', { exact: true })
-      .setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: png });
-    const faviconResult = await (await faviconUpload).json();
-    assert.equal(faviconResult.item.content_type, 'image/webp');
-    assert.notEqual(faviconResult.item.id, masterResult.item.id);
-    assert.equal(
-      await master
-        .getByRole('button', { name: 'Folosit ca iconiță', exact: true })
-        .isDisabled(),
-      true,
-      'the logo item already drives the tab icon, so it cannot be a favicon too',
-    );
-    await master
-      .getByRole('button', { name: 'Setează ca favicon', exact: true })
-      .click();
-    await master
-      .getByRole('button', { name: 'Favicon actual', exact: true })
-      .waitFor();
-    const afterFavicon = await call(env.mf, tenantOrigin, '/admin/');
-    assert.match(
-      afterFavicon.contents,
-      /rel="icon" href="[^"]*\/media\/sites\//,
-    );
-    assert.ok(
-      !afterFavicon.contents.includes(faviconResult.item.url),
-      'the tab icon should stay on the logo, not switch to the favicon',
-    );
-
-    await env.db
-      .prepare(
-        'UPDATE sites SET primary_color=?, secondary_color=?, accent_color=?, scheme=? WHERE domain=?',
-      )
-      .bind('#8674a8', '#76abcc', '#ffb401', 'dark', 'siteclient.com')
-      .run();
-    const assertClientBrand = async (shell) => {
-      const header = client.locator(`${shell} .brand-lockup`);
-      await header.getByText('Bluebird Studio', { exact: true }).waitFor();
-      await header.getByText('Admin Dashboard', { exact: true }).waitFor();
-      assert.doesNotMatch(
-        await header.innerText(),
-        /Vllora Studio|Portal client/i,
-      );
-      const image = header.locator('img');
-      assert.equal(await favicon(client).count(), 1);
+    // The client-facing /admin app is gone: every tenant host answers 404 for
+    // the shell, its bundle and its assets, while the API keeps working.
+    for (const path of [
+      '/admin',
+      '/admin/',
+      '/admin/assets/app.js',
+      '/assets/app.js',
+    ])
       assert.equal(
-        await favicon(client).getAttribute('href'),
-        await image.getAttribute('src'),
+        (await call(env.mf, tenantOrigin, path)).status,
+        404,
+        `${path} must be gone`,
       );
-      // The logo drives the tab icon, even when a separate favicon is stored.
-      const stored = await env.db
-        .prepare(
-          "SELECT f.object_key AS favicon_key FROM sites s LEFT JOIN media f ON f.id=s.favicon_media_id AND f.ready=1 WHERE s.domain='siteclient.com'",
-        )
-        .first();
-      assert.ok(stored?.favicon_key, 'the fixture should keep a favicon');
-      assert.ok(
-        !(await favicon(client).getAttribute('href')).includes(
-          stored.favicon_key,
-        ),
-        'the tab icon should be the logo, not the separate favicon',
-      );
-
-      assert.match(await image.getAttribute('src'), /^\/admin\/media\/sites\//);
-      await image.evaluate((img) => img.decode());
-      assert.equal(await client.title(), 'Bluebird Studio · Admin Dashboard');
-      const style = await client.locator(shell).evaluate((el) => {
-        const css = getComputedStyle(el);
-        return [
-          '--brand-primary',
-          '--brand-secondary',
-          '--brand-accent',
-          'color-scheme',
-        ].map((name) => css.getPropertyValue(name).trim());
-      });
-      // The primary shade is adjusted slightly to remain readable on the dark surface.
-      assert.deepEqual(style, ['#8c7bac', '#76abcc', '#ffb401', 'dark']);
-    };
-    await client.goto(`${tenantOrigin}/admin`);
-    assert.equal(new URL(client.url()).pathname, '/admin/');
-    await assertClientBrand('.auth-shell');
-    await login(client, 'client.ui', tmp);
-    await client.getByRole('heading', { name: 'Setează-ți parola' }).waitFor();
-    await assertClientBrand('.auth-shell');
-    await client.getByLabel('Parola temporară', { exact: true }).fill(tmp);
-    await client
-      .getByLabel('Parolă nouă', { exact: false })
-      .fill(clientPassword);
-    await client
-      .getByLabel('Confirmă parola', { exact: true })
-      .fill(clientPassword);
-    await client.getByRole('button', { name: 'Salvează parola' }).click();
-    await client
-      .getByRole('heading', { name: 'Bluebird Studio', exact: true })
-      .waitFor();
-    await assertClientBrand('.portal-shell');
-    for (const [width, height] of [
-      [320, 640],
-      [768, 1024],
-      [1024, 768],
-      [390, 844],
-    ]) {
-      await client.setViewportSize({ width, height });
-      await noOverflow(client, `portal ${width}`);
-    }
-    const revenue = client.locator('.featured');
-    await revenue.waitFor();
-    assert.match(
-      await revenue.innerText(),
-      /Valoarea comenzilor[\s\S]*Necesită integrare[\s\S]*6[.\s]*000,00 RON/,
-    );
     assert.equal(
-      await client.getByText('Top pagini', { exact: true }).count(),
-      0,
+      (await call(env.mf, tenantOrigin, '/api/auth/me')).status,
+      401,
+      'the client API still answers on the tenant host',
     );
-    assert.equal(
-      await client.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
-      false,
-    );
-    await client
-      .getByLabel('Perioadă (UTC)', { exact: true })
-      .selectOption('7');
-    await client
-      .getByRole('heading', { name: 'Rezultatele afacerii' })
-      .waitFor();
+    // Public media is resolved from the API payload instead of a hardcoded
+    // prefix, so check a real object rather than the bucket root.
+    const portalLogo = (
+      await call(env.mf, masterOrigin, '/api/admin/sites', {
+        cookie: (await master.context().cookies())
+          .map((c) => `${c.name}=${c.value}`)
+          .join('; '),
+      })
+    ).json.sites.find((x) => x.domain === 'siteclient.com').logo_url;
+    assert.match(portalLogo, /^\/media\/sites\//);
+    assert.ok((await call(env.mf, tenantOrigin, portalLogo)).status === 200);
 
-    await client
-      .getByRole('button', { name: 'Editează site-ul', exact: true })
-      .click();
-    // The portal opens on the big preview; the section form is one click away.
-    await client.getByRole('button', { name: 'Editor pe secțiuni' }).click();
-    await client
-      .getByLabel('Titlu principal', { exact: true })
-      .fill('Un titlu din editorul mobil');
-    await client.getByRole('button', { name: 'Nume și culori' }).click();
-    assert.equal(
-      await client.getByLabel('Denumire firmă', { exact: true }).inputValue(),
-      'Bluebird SRL',
-    );
-    await client
-      .getByLabel('Adresa sediului social')
-      .fill('Adresă editată din mobil');
-    await client.getByRole('button', { name: 'Prima pagină' }).click();
-
-    // Simulate a browser returning PNG; the fallback must still encode and upload WebP.
-    const restoreCanvas = await client.evaluateHandle(() => {
-      const original = HTMLCanvasElement.prototype.toBlob;
-      HTMLCanvasElement.prototype.toBlob = function (callback) {
-        original.call(this, callback, 'image/png');
-      };
-      return () => {
-        HTMLCanvasElement.prototype.toBlob = original;
-      };
-    });
-    const fallbackUpload = client.waitForResponse(
-      (r) =>
-        r.url().includes('/portal/media') && r.request().method() === 'POST',
-    );
-    const chooser = client.waitForEvent('filechooser');
-    await client
-      .getByRole('button', { name: 'Atașează imagine principală' })
-      .click();
-    await (
-      await chooser
-    ).setFiles({ name: 'hero.png', mimeType: 'image/png', buffer: png });
-    const fallbackResult = await (await fallbackUpload).json();
-    assert.equal(fallbackResult.item.content_type, 'image/webp');
-    assert.match(fallbackResult.item.name, /\.webp$/);
-    await restoreCanvas.evaluate((restore) => restore());
-    await restoreCanvas.dispose();
-    await client
-      .getByRole('status')
-      .filter({ hasText: 'Fișiere atașate în editor' })
-      .waitFor();
-    await client.setViewportSize({ width: 320, height: 640 });
-
-    // The section form is visible; the big preview is stepped out of.
-    assert.equal(await client.locator('.cms-big').isVisible(), false);
-    // A shop's blueprint: the catalogue, never bookings or a price list. The
-    // page inventory stays a master tool, so the client does not see it.
-    assert.deepEqual(
-      await client
-        .locator('nav[aria-label="Secțiuni editor"] button')
-        .allTextContents(),
-      [
-        'Prima pagină',
-        'Nume și culori',
-        'Produse (magazin)',
-        'Recenzii',
-        'Galerie și fișiere',
-        'Contact',
-      ],
-    );
-    // The shop lives in the same portal: full product form, photo upload and
-    // review deletion, all through the client session.
-    await client
-      .getByRole('button', { name: 'Produse (magazin)', exact: true })
-      .click();
-    await client.getByRole('button', { name: 'Produs nou' }).click();
-    await client.getByLabel('Nume produs 1').fill('Amestec gazon mobil');
-    await client
-      .getByLabel('Categorie 1', { exact: true })
-      .selectOption('Semințe & Plante');
-    await client.getByLabel('Subcategorie 1', { exact: true }).fill('Gazon');
-    await client.getByLabel('Preț întreg 1').fill('69');
-    await client.getByLabel('Discount 1 (%)').fill('10');
-    await client.getByLabel('Stoc 1').fill('12');
-    await client.getByLabel('Unitate / ambalaj 1').fill('1 kg');
-    await client.getByLabel('Etichetă (badge) 1').fill('Nou');
-    await client.getByLabel('Sezon 1').fill('Primăvară');
-    await client
-      .getByLabel('Caracteristici 1 (separate cu |)')
-      .fill('Rezistent la secetă | Creștere rapidă');
-    await client.getByLabel('Bestseller').check();
-    // The reduced price is derived, never typed: 69 lei − 10 % = 62,10 lei.
-    await client.getByText('Se afișează 62.10 lei, cu 69 lei tăiat.').waitFor();
-    const shopPhoto = client.waitForResponse(
-      (r) =>
-        r.url().includes('/portal/media') && r.request().method() === 'POST',
-    );
-    const shopChooser = client.waitForEvent('filechooser');
-    await client
-      .getByRole('button', { name: 'Încarcă poză', exact: true })
-      .click();
-    await (
-      await shopChooser
-    ).setFiles({ name: 'gazon.jpg', mimeType: 'image/jpeg', buffer: jpg });
-    const shopImage = (await (await shopPhoto).json()).item;
-    assert.equal(shopImage.content_type, 'image/webp');
-    // The upload fills the Imagine field and the list thumbnail by itself.
-    await client
-      .locator(`.cms-product-thumb img[src="${shopImage.url}"]`)
-      .first()
-      .evaluate((img) => img.decode());
-    await client
-      .getByRole('button', { name: 'Șterge poza', exact: true })
-      .click();
-    assert.equal(await client.locator('.cms-product-thumb img').count(), 0);
-    // A file the shop refuses never leaves the browser.
-    const rejected = [];
-    client.once('filechooser', () => rejected.push(true));
-    const chooserAgain = client.waitForEvent('filechooser');
-    await client
-      .getByRole('button', { name: 'Încarcă poză', exact: true })
-      .click();
-    await (
-      await chooserAgain
-    ).setFiles({ name: 'prea-mare.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(6 * 1024 * 1024, 1) });
-    await client
-      .getByRole('alert')
-      .filter({ hasText: 'Poza produsului poate avea cel mult 5 MB.' })
-      .waitFor();
-    // Reviews: the two seeded ones are listed; only deletion is offered.
-    await client.getByRole('button', { name: 'Recenzii', exact: true }).click();
-    assert.equal(await client.locator('.cms-review').count(), 2);
-    await client
-      .getByRole('button', { name: 'Șterge recenzia: Recenzie de șters' })
-      .click();
-    assert.equal(await client.locator('.cms-review').count(), 1);
-    await client.getByRole('button', { name: 'Produse (magazin)', exact: true }).click();
-    await client.getByRole('button', { name: /Ascunde/ }).click();
-    assert.equal(
-      await client
-        .getByRole('button', { name: 'Publică', exact: true })
-        .count(),
-      1,
-    );
-    await client.getByRole('button', { name: 'Publică modificările' }).click();
-    await client
-      .getByRole('status')
-      .filter({ hasText: 'Conținut publicat' })
-      .waitFor();
-    const shopContent = (
-      await call(env.mf, masterOrigin, '/api/content?site=siteclient.com')
-    ).json.content;
-    assert.equal(shopContent.products[0].name, 'Amestec gazon mobil');
-    assert.equal(shopContent.products[0].discount, 10);
-    assert.equal(shopContent.products[0].stock, 12);
-    assert.equal(shopContent.products[0].badge, 'Nou');
-    assert.deepEqual(shopContent.products[0].features, [
-      'Rezistent la secetă',
-      'Creștere rapidă',
-    ]);
-    assert.equal(shopContent.products[0].bestseller, true);
-    // Hidden in the editor, so the public payload keeps it flagged and the
-    // adapter drops it from the shop.
-    assert.equal(shopContent.products[0].active, false);
-    assert.deepEqual(
-      shopContent.reviews.map((review) => review.name),
-      ['Client mulțumit'],
-    );
-
-    // A section outside the shop blueprint becomes reachable as soon as it
-    // holds data, so nothing the site already has can be lost.
-    await client.evaluate(async () => {
-      const me = await (
-        await fetch('/admin/api/portal/content', {
-          headers: { Accept: 'application/json' },
-        })
-      ).json();
-      await fetch('/admin/api/portal/content', {
-        method: 'PUT',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          revision: me.revision,
-          content: {
-            ...me.content,
-            services: [
-              { name: 'Tuns din portal', price: '90 lei', description: '', duration: '' },
-            ],
-          },
-        }),
-      });
-    });
-    await client.reload();
-    await client
-      .getByRole('button', { name: 'Editează site-ul', exact: true })
-      .click();
-    await client.getByRole('button', { name: 'Editor pe secțiuni' }).click();
-    await client.getByRole('button', { name: /Servicii și prețuri/ }).click();
-    await client.getByLabel('Nume serviciu 1').fill('Tuns din portal');
-    await client
-      .getByRole('button', { name: 'Galerie și fișiere', exact: true })
-      .click();
-    await client.getByLabel('Atașează PDF', { exact: true }).setInputFiles({
-      name: 'program.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.7\n%%EOF'),
-    });
-    await client
-      .getByRole('status')
-      .filter({ hasText: 'Fișiere atașate în editor' })
-      .waitFor();
-    await client
-      .getByRole('button', { name: 'Previzualizează', exact: true })
-      .click();
-    await client
-      .getByRole('heading', { name: 'Un titlu din editorul mobil' })
-      .waitFor();
-    const preview = client.getByRole('complementary', {
-      name: 'Previzualizare conținut',
-    });
-    await preview
-      .getByRole('img', { name: 'Imagine principală' })
-      .evaluate((img) => img.decode());
-    await preview.getByText('program.pdf', { exact: true }).waitFor();
-    await preview
-      .locator('footer')
-      .getByText('Bluebird SRL', { exact: true })
-      .waitFor();
-    await preview
-      .locator('footer')
-      .getByText('Adresă editată din mobil', { exact: true })
-      .waitFor();
-    assert.equal(
-      await client.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
-      false,
-    );
-    await client.getByRole('button', { name: 'Înapoi la editor' }).click();
-    await noOverflow(client, 'editor portal 320');
-    await client.setViewportSize({ width: 390, height: 844 });
-    await client.getByRole('button', { name: 'Publică modificările' }).click();
-    await client
-      .getByRole('status')
-      .filter({ hasText: 'Conținut publicat. Se afișează' })
-      .waitFor();
-    const publicEditor = await call(
-      env.mf,
-      masterOrigin,
-      '/api/content?site=siteclient.com',
-    );
-    assert.equal(publicEditor.json.content.services[0].name, 'Tuns din portal');
-    assert.equal(publicEditor.json.content.documents[0].name, 'program.pdf');
-    assert.equal(
-      publicEditor.json.content.companyAddress,
-      'Adresă editată din mobil',
-    );
-    assert.ok(
-      publicEditor.json.content.heroMedia.url.startsWith(
-        masterOrigin + '/media/',
-      ),
-    );
-    await client.reload();
-    await client
-      .getByRole('button', { name: 'Editează site-ul', exact: true })
-      .click();
-    await client.getByRole('button', { name: 'Editor pe secțiuni' }).click();
-    assert.equal(
-      await client.getByLabel('Titlu principal', { exact: true }).inputValue(),
-      'Un titlu din editorul mobil',
-    );
-
-    await client
-      .getByRole('button', { name: 'Bibliotecă media', exact: true })
-      .click();
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="2100" height="1050"><rect width="1050" height="1050" fill="#ff0000"/></svg>';
-    const clientUpload = client.waitForResponse(
-      (r) =>
-        r.url().includes('/portal/media') && r.request().method() === 'POST',
-    );
-    await client.getByLabel('Alege imagini', { exact: true }).setInputFiles({
-      name: 'test.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from(svg),
-    });
-    const uploaded = await (await clientUpload).json();
-    assert.equal(uploaded.item.content_type, 'image/webp');
-    assert.equal(uploaded.item.width, 2000);
-    assert.equal(uploaded.item.height, 1000);
-    const pixels = await client.evaluate(async (url) => {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      context.drawImage(image, 0, 0);
-      return [
-        context.getImageData(100, 100, 1, 1).data[3],
-        context.getImageData(1700, 100, 1, 1).data[3],
-      ];
-    }, uploaded.item.url);
-    assert.deepEqual(pixels, [255, 0]);
-    const countMedia = async () =>
-      (await env.db.prepare('SELECT COUNT(*) AS n FROM media').first()).n;
-    const mediaBeforeInvalid = await countMedia();
-    await client.getByLabel('Alege imagini', { exact: true }).setInputFiles({
-      name: 'fake.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from('not an image'),
-    });
-    await client.getByRole('alert').filter({ hasText: 'fake.png' }).waitFor();
-    assert.equal(await countMedia(), mediaBeforeInvalid);
-
-    await client
-      .getByRole('button', { name: 'Deconectare', exact: true })
-      .click();
-    await client.getByRole('button', { name: 'Ai uitat parola?' }).click();
-    await client.getByLabel('Email sau utilizator').fill('client@example.com');
-    await client.getByRole('button', { name: 'Trimite linkul' }).click();
-    await client
-      .getByRole('status')
-      .filter({ hasText: 'Dacă există un cont eligibil' })
-      .waitFor();
-    for (let i = 0; i < 50 && !env.received.length; i++)
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    const token = env.received[0].text.match(/#reset=(\w+)/)[1];
-    await client.goto(`${tenantOrigin}/admin/#reset=${token}`);
-    await client
-      .getByRole('heading', { name: 'Setează o parolă nouă' })
-      .waitFor();
-    await assertClientBrand('.auth-shell');
-    assert.equal(new URL(client.url()).hash, '');
-    await client
-      .getByLabel('Parolă nouă', { exact: false })
-      .fill('NewClientUi1!');
-    await client
-      .getByLabel('Confirmă parola', { exact: true })
-      .fill('NewClientUi1!');
-    await client.getByRole('button', { name: 'Salvează parola' }).click();
-    await client
-      .getByRole('status')
-      .filter({ hasText: 'Parola a fost schimbată' })
-      .waitFor();
-    await login(client, 'client.ui', 'NewClientUi1!');
-    await client.getByRole('heading', { name: 'Bluebird Studio' }).waitFor();
-
-    // A client granted only "Doar citire" gets the overview and nothing else,
-    // and the API backs that up: hidden actions are refused, not just invisible.
+    // The removal is scoped to /admin: public media is still served from the
+    // tenant host for the site's own pages (the pages themselves are on Pages).
+    // A client granted only "Doar citire" still has an API; the API is what
+    // refuses the work the account may not do (the UI no longer exists).
     const staffCookie = (await master.context().cookies())
       .map((c) => `${c.name}=${c.value}`)
       .join('; ');
@@ -1344,45 +876,38 @@ test(
         },
       })
     ).json;
-    const readerWatch = await browser.newPage({
-      viewport: { width: 1200, height: 900 },
-    });
-    t.after(() => readerWatch.close());
-    await readerWatch.goto(`${tenantOrigin}/admin/`);
-    await login(readerWatch, 'client.reader', viewer.temporary_password);
-    await readerWatch
-      .getByRole('heading', { name: 'Setează-ți parola' })
-      .waitFor();
-    await readerWatch
-      .getByLabel('Parola temporară', { exact: true })
-      .fill(viewer.temporary_password);
-    await readerWatch
-      .getByLabel('Parolă nouă', { exact: false })
-      .fill('ClientReader1!');
-    await readerWatch
-      .getByLabel('Confirmă parola', { exact: true })
-      .fill('ClientReader1!');
-    await readerWatch.getByRole('button', { name: 'Salvează parola' }).click();
-    await readerWatch
-      .getByRole('heading', { name: 'Bluebird Studio' })
-      .waitFor();
-    assert.deepEqual(
-      (await readerWatch.locator('.portal-tabs button').allTextContents()).map(
-        (label) => label.trim(),
-      ),
-      ['Prezentare'],
+    const reader = await clientLoginOnTenant(
+      browser,
+      tenantOrigin,
+      'client.reader',
+      viewer.temporary_password,
+      'ClientReader1!',
     );
-    // The same page refuses the hidden work when asked directly.
+    t.after(() => reader.context().close());
+    await reader.setViewportSize({ width: 1200, height: 900 });
     assert.equal(
-      await readerWatch.evaluate(
+      await reader.evaluate(
         async () =>
           (
-            await fetch('/admin/api/portal/media', {
+            await fetch('/api/portal/media', {
               headers: { Accept: 'application/json' },
             })
           ).status,
       ),
       403,
+      'the API refuses a permission the account does not have',
+    );
+    assert.equal(
+      await reader.evaluate(
+        async () =>
+          (
+            await fetch('/api/portal/stats?days=7', {
+              headers: { Accept: 'application/json' },
+            })
+          ).status,
+      ),
+      200,
+      'the granted permission still works',
     );
     // Exercise the public-site adapter separately; it must not inject markup or unsafe links.
     const publicSite = await browser.newPage();
