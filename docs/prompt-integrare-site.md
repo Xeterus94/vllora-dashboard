@@ -125,10 +125,11 @@ Reguli:
 
 ── PASUL 4. Biblioteca media
 - Listă: `GET /api/portal/media` → `{ items[], used, quota, delivery }`.
-  Afișează spațiul folosit (ex. „3,2 MB din 50 MB”).
+  Afișează spațiul folosit (ex. „3,2 MB din 200 MB” — cota reală e 200 MB).
 - Upload: `POST /api/portal/media` cu `multipart/form-data`, câmp `file`.
-  Acceptă JPG/PNG/WebP/SVG, maximum 5 MB. Serverul convertește în WebP și
-  întoarce `{ item: { id, name, url, width, height, content_type } }`.
+  Maximum 8 MB per fișier. Serverul cere WebP: convertește TU imaginea în
+  WebP înainte de upload (`canvas`), altfel răspunde 415. Primești înapoi
+  `{ item: { id, name, url, width, height, content_type } }`.
   Validează dimensiunea și tipul ÎNAINTE de upload, cu mesaje în română.
 - Ștergere: `DELETE /api/portal/media/:id`.
 - După upload, selectează imaginea pentru câmpul dorit (`logoMedia`,
@@ -193,7 +194,7 @@ Rulează și raportează rezultatul acestor verificări:
 | PUT cu revision curent | 200 |
 | PUT cu revision vechi | 409, fără pierdere de date |
 | GET /api/portal/media fără permisiune | 403 |
-| upload de 6 MB | respins înainte de request, cu mesaj clar |
+| upload de 9 MB | respins înainte de request, cu mesaj clar |
 | GET / (site public) | neschimbat |
 | GET /admin/ | 404 (normal) |
 
