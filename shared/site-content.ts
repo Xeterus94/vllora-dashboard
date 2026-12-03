@@ -47,13 +47,13 @@ export type CmsFile = {
   url: string;
   content_type: string;
 };
-export type CmsService = {
+type CmsService = {
   name: string;
   description: string;
   price: string;
   duration: string;
 };
-export type CmsHours = { day: string; time: string };
+type CmsHours = { day: string; time: string };
 // A shop row. The shop owner keeps the regular price; the discount is a whole
 // percent, so the effective price is derived everywhere from these two values
 // and the site never has to store a second, drifting price.
@@ -97,23 +97,6 @@ export const featuresLimit = 12;
 export const stockMax = 1_000_000;
 export const productLimit = 200;
 export const discountMax = 90;
-export const productFields = [
-  'name',
-  'description',
-  'price',
-  'comparePrice',
-  'discount',
-  'bestseller',
-  'category',
-  'subcategory',
-  'stock',
-  'unit',
-  'badge',
-  'season',
-  'features',
-  'active',
-  'imageUrl',
-] as const;
 export const emptyProduct = (): CmsProduct => ({
   name: '',
   description: '',

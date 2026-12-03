@@ -64,7 +64,7 @@ async function accessToken(env: Env, config: OblioConfig): Promise<string> {
   return data.access_token;
 }
 
-export type InvoiceProduct = {
+type InvoiceProduct = {
   name: string;
   price: number;
   quantity?: number;
@@ -72,7 +72,7 @@ export type InvoiceProduct = {
   description?: string;
 };
 
-export type IssueInput = {
+type IssueInput = {
   client: {
     name: string;
     cif?: string | null;
@@ -90,7 +90,7 @@ export type IssueInput = {
   mentions?: string;
 };
 
-export type IssueResult = {
+type IssueResult = {
   series: string;
   number: string;
   link: string;

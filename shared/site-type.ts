@@ -9,7 +9,7 @@ import {
 // blueprint, so a barbershop never sees stock and a shop never sees a booking
 // form. Data that already exists is never hidden: a filled list outside the
 // blueprint is appended, flagged as detected on the site.
-export const editorSections = [
+const editorSections = [
   'intro',
   'brand',
   'services',
@@ -21,7 +21,7 @@ export const editorSections = [
   'pages',
 ] as const;
 export type EditorSection = (typeof editorSections)[number];
-export type SiteBlueprint = {
+type SiteBlueprint = {
   type: SiteType;
   // Sections in the order they are shown.
   sections: EditorSection[];
@@ -149,7 +149,7 @@ export const blueprints: Record<SiteType, SiteBlueprint> = {
 export const blueprintFor = (type: string | undefined | null): SiteBlueprint =>
   blueprints[isSiteType(type) ? type : defaultSiteType];
 
-export type SiteContentFacts = {
+type SiteContentFacts = {
   services?: unknown[];
   products?: unknown[];
   reviews?: unknown[];

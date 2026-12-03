@@ -157,9 +157,9 @@ export const validHost = (input: unknown): string | null => {
     : null;
 };
 export const dev = (env: Env) => env.ENVIRONMENT === 'development';
-export const loopback = (host: string) =>
+const loopback = (host: string) =>
   ['localhost', '127.0.0.1', '[::1]'].includes(host);
-export const platforms = (env: Env) =>
+const platforms = (env: Env) =>
   [env.APP_ORIGIN, env.MASTER_API_BASE]
     .filter(Boolean)
     .map((value) => new URL(value!).hostname);

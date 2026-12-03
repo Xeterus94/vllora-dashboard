@@ -70,7 +70,7 @@ export type SiteDetail = {
   server_key_configured: boolean;
   currency_locked: boolean;
 };
-export type MediaItem = {
+type MediaItem = {
   id: string;
   name: string;
   url: string;

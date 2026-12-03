@@ -382,7 +382,7 @@ async function readHtml(bytes: Uint8Array) {
 
 // Turns detected copy into CMS page fields. Ids stay stable for the same label so
 // a second import updates the same fields instead of duplicating them.
-export function pageFromCopy(
+function pageFromCopy(
   path: string,
   title: string,
   copy: { label: string; value: string }[],

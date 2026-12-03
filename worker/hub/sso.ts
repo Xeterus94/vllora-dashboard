@@ -7,9 +7,9 @@ import { requireHub } from './auth';
 // site. It is signed with Web Crypto (HMAC-SHA256), valid for 60 seconds and
 // scoped to one domain, so a copied URL is useless after a minute and useless
 // on any other site.
-export const ssoTtlSeconds = 60;
+const ssoTtlSeconds = 60;
 
-export type SsoPayload = {
+type SsoPayload = {
   domain: string;
   role: 'super_admin';
   exp: number;
@@ -19,7 +19,7 @@ export type SsoPayload = {
   client_id?: string;
 };
 
-export const base64url = (bytes: Uint8Array) =>
+const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
@@ -42,7 +42,7 @@ const keyFrom = (secret: string) =>
     ['sign', 'verify'],
   );
 
-export async function signSso(
+async function signSso(
   secret: string,
   payload: SsoPayload,
 ): Promise<string> {
@@ -57,7 +57,7 @@ export async function signSso(
 
 // Returns the payload only when the signature matches and the token is still
 // inside its 60 second window.
-export async function verifySso(
+async function verifySso(
   secret: string,
   token: unknown,
   now = Date.now(),

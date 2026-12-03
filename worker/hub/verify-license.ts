@@ -1,4 +1,4 @@
-import { equal, fail, hash, json, random, stmt, type Ctx } from '../core';
+import { fail, hash, json, random, stmt, type Ctx } from '../core';
 import { licensePattern, type LicenseState } from '../../shared/hub';
 
 // Called by the client's own site (a Worker or Pages Function) on boot:
@@ -103,6 +103,3 @@ export async function verifyLicense(c: Ctx) {
     }),
   );
 }
-
-// Kept for the tests: the same comparison the auth route uses.
-export const sameKey = equal;

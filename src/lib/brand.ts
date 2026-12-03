@@ -1,30 +1,11 @@
 import type { CSSProperties } from 'react';
 import {
   portalBrandAttribute,
-  portalIcon,
   type PortalBrand,
 } from '../../shared/portal-brand';
 
 // The Worker serves the same asset below /portal-admin/ and /admin/.
 export const vlloraLogoUrl = './assets/vllora-logo.svg';
-// The tab icon follows the site's logo; the dedicated favicon is only a fallback,
-// and the site initials come next, so a client portal never shows the platform
-// mark while the site has its own brand. The Worker uses the same helper.
-export const portalIconUrl = (site?: PortalBrand | null) =>
-  site ? portalIcon(site, vlloraLogoUrl) : vlloraLogoUrl;
-
-// The HTML shell is shared, so the brand has to be re-applied on every route.
-export function setTabIcon(href: string) {
-  let link = document.head.querySelector<HTMLLinkElement>('link[rel=icon]');
-  if (!link) {
-    link = document.createElement('link');
-    link.rel = 'icon';
-    document.head.append(link);
-  }
-  link.removeAttribute('type');
-  link.href = href;
-}
-
 const channels = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const luminance = (hex: string) =>

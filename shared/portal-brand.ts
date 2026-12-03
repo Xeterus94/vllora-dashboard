@@ -38,8 +38,6 @@ export type PortalBrand = {
 };
 
 export const portalBrandAttribute = 'data-portal-brand';
-export const portalLabel = 'Admin Dashboard';
-export const portalTitle = (name: string) => `${name} · ${portalLabel}`;
 
 // The portal icon is the client's own mark: logo, then favicon, then the site
 // initials in the site colour. The platform mark is only the last resort.

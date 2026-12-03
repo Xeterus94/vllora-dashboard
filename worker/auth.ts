@@ -42,7 +42,7 @@ const cookieOptions = (c: Ctx) => ({
     !dev(c.env) ||
     c.get('host').endsWith('.e2b.app'),
 });
-export const clearCookie = (c: Ctx) => deleteCookie(c, SID, cookieOptions(c));
+const clearCookie = (c: Ctx) => deleteCookie(c, SID, cookieOptions(c));
 export const strong = (input: unknown) => {
   if (
     typeof input !== 'string' ||

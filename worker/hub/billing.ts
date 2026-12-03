@@ -52,7 +52,7 @@ const view = (row: InvoiceRow): HubInvoice => ({
 const monthKey = (date = new Date()) =>
   `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 
-export const invoiceRange = (date = new Date()) => {
+const invoiceRange = (date = new Date()) => {
   const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1),
     end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
   return { start, end, label: monthKey(date) };

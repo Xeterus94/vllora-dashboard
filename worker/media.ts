@@ -12,7 +12,7 @@ import {
   type Env,
 } from './core';
 
-export const MAX_FILE = 8 * 1024 * 1024,
+const MAX_FILE = 8 * 1024 * 1024,
   QUOTA = 200 * 1024 * 1024;
 export const KEY =
   /^sites\/site_[0-9a-f]{24}\/m_[0-9a-f]{24}\.(png|jpg|webp|gif|svg|avif|ico|pdf)$/;
@@ -102,7 +102,7 @@ function safeSvg(bytes: Uint8Array): Image | null {
     return null;
   }
 }
-export function imageType(b: Uint8Array): Image | null {
+function imageType(b: Uint8Array): Image | null {
   if (b.length < 12) return null;
   const d = new DataView(b.buffer, b.byteOffset, b.byteLength),
     ascii = (p: number, n: number) =>
