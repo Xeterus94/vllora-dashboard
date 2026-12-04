@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { setCookie } from 'hono/cookie';
+import { getCookie, setCookie } from 'hono/cookie';
 import { fail, hash, json, random, stmt, type Bindings, type Ctx } from '../core';
 import { requireHub } from './auth';
 
@@ -7,9 +7,9 @@ import { requireHub } from './auth';
 // site. It is signed with Web Crypto (HMAC-SHA256), valid for 60 seconds and
 // scoped to one domain, so a copied URL is useless after a minute and useless
 // on any other site.
-export const ssoTtlSeconds = 60;
+const ssoTtlSeconds = 60;
 
-export type SsoPayload = {
+type SsoPayload = {
   domain: string;
   role: 'super_admin';
   exp: number;
@@ -17,9 +17,12 @@ export type SsoPayload = {
   // traceable in the tenant's audit log.
   jti?: string;
   client_id?: string;
+  // The portal site the token was issued for. Validated next to the domain, so
+  // a hostname that is an alias of another site cannot redeem it.
+  site_id?: string;
 };
 
-export const base64url = (bytes: Uint8Array) =>
+const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
@@ -42,7 +45,7 @@ const keyFrom = (secret: string) =>
     ['sign', 'verify'],
   );
 
-export async function signSso(
+async function signSso(
   secret: string,
   payload: SsoPayload,
 ): Promise<string> {
@@ -57,7 +60,7 @@ export async function signSso(
 
 // Returns the payload only when the signature matches and the token is still
 // inside its 60 second window.
-export async function verifySso(
+async function verifySso(
   secret: string,
   token: unknown,
   now = Date.now(),
@@ -94,12 +97,26 @@ export async function verifySso(
   return payload;
 }
 
+// The site's admin lives on the hostname the site records for its portal, which
+// is not always the main domain. The master dashboard already opens
+// `portal_host || domain`, so the SSO link has to do the same.
+export const portalHostFor = (row: { domain: string; portal_host?: string | null }) =>
+  (row.portal_host || row.domain).toLowerCase();
+
 // Must match the cookie the portal's own auth uses.
 const SID = 'vllora_sid';
+// Carries the SSO token for the single redirect hop, so a browser without
+// JavaScript still lands on /admin logged in. 60 seconds, same as the token.
+const SSO_COOKIE = 'vllora_sso';
 
 export const hubSso = new Hono<Bindings>();
 
-hubSso.post('/generate-sso', async (c) => {
+// Documented name for the same operation, used by the master dashboard's
+// „Deschide admin-ul site-ului” action. Kept next to generate-sso so the two can
+// never drift apart.
+hubSso.post('/generate-sso', (c) => generateSso(c));
+
+async function generateSso(c: Ctx, clientIdOverride?: string) {
   await requireHub(c);
   const secret = c.env.VLLORA_MASTER_SECRET;
   if (!secret || secret.length < 32)
@@ -107,14 +124,26 @@ hubSso.post('/generate-sso', async (c) => {
       503,
       'Cheia SSO lipsește sau este prea scurtă (VLLORA_MASTER_SECRET, minim 32 de caractere).',
     );
-  const body = await json(c, 4096),
-    clientId = typeof body.client_id === 'string' ? body.client_id : '';
+  // The body form is the documented one; the path form exists so a link can be
+  // addressed as /clients/:id/admin-link.
+  const body = await json(c, 4096).catch(() => ({}) as Record<string, unknown>),
+    clientId =
+      clientIdOverride ?? (typeof body.client_id === 'string' ? body.client_id : '');
   if (!clientId) return fail(400, 'Alege clientul pentru care generezi linkul.');
   const client = await c.env.DB.prepare(
-    'SELECT id,store_domain,status FROM clients WHERE id=?',
+    `SELECT c.id,c.store_domain,c.status,c.site_id,s.domain,s.portal_host,s.status AS site_status
+     FROM clients c LEFT JOIN sites s ON s.id=c.site_id WHERE c.id=?`,
   )
     .bind(clientId)
-    .first<{ id: string; store_domain: string; status: string }>();
+    .first<{
+      id: string;
+      store_domain: string;
+      status: string;
+      site_id: string | null;
+      domain: string | null;
+      portal_host: string | null;
+      site_status: string | null;
+    }>();
   if (!client) return fail(404, 'Clientul nu există.');
   // Handing out an admin session into a store the agency just killed would
   // defeat the kill-switch; reactivate it first.
@@ -123,15 +152,31 @@ hubSso.post('/generate-sso', async (c) => {
       409,
       'Clientul este suspendat. Reactivează-l înainte de a deschide administrarea.',
     );
-  const exp = Date.now() + ssoTtlSeconds * 1000,
+  // The link is only useful for a site that exists in the portal: without it the
+  // domain answers 404 and the operator has no idea why.
+  if (!client.site_id || !client.domain)
+    return fail(
+      409,
+      'Clientul nu are încă un site în portal. Creează site-ul (sau leagă-l) înainte de a deschide administrarea.',
+    );
+  if (client.site_status !== 'active')
+    return fail(409, 'Site-ul este suspendat. Reactivează-l din portal.');
+  const host = portalHostFor({ domain: client.domain!, portal_host: client.portal_host }),
+    exp = Date.now() + ssoTtlSeconds * 1000,
     token = await signSso(secret, {
-      domain: client.store_domain,
+      domain: host,
       role: 'super_admin',
       exp,
       jti: random(8),
       client_id: client.id,
+      site_id: client.site_id,
     });
-  const url = new URL(`https://${client.store_domain}/admin`);
+  // /admin is the site's own dashboard (variant A): the link only carries the
+  // short-lived token, never a password or a permanent key.
+  // The token travels as a query parameter for the hub UI (which just opens the
+  // URL) but a browser can also get it as a cookie, so /api/sso can redirect
+  // straight to /admin without the token staying in the address bar.
+  const url = new URL(`https://${host}/admin`);
   url.searchParams.set('vllora_token', token);
   return c.json({
     url: url.href,
@@ -139,9 +184,14 @@ hubSso.post('/generate-sso', async (c) => {
     // about the 60 second window.
     expires_in: ssoTtlSeconds,
     expires_at: exp,
-    domain: client.store_domain,
+    domain: host,
+    site_id: client.site_id,
   });
-});
+}
+
+// Documented name for the same operation, used by the master dashboard's
+// „Deschide admin-ul site-ului” action: POST /api/hub/clients/:id/admin-link.
+hubSso.post('/clients/:id/admin-link', (c) => generateSso(c, c.req.param('id')));
 
 // The tenant side: turns a signed token into a real super_admin session. This is
 // the half that makes the link in the hub actually work on the client's domain.
@@ -154,12 +204,22 @@ export async function redeemSso(c: Ctx) {
   if (!secret) return fail(503, 'SSO neconfigurat.');
   const tenant = c.get('tenant') as { id: string; domain: string; status: string };
   if (!tenant) return fail(404, 'Portalul nu există pe acest domeniu.');
-  const token = new URL(c.req.url).searchParams.get('vllora_token');
+  const requestUrl = new URL(c.req.url);
+  // A browser landing here after the redirect carries the token in the address
+  // bar. Accept it from the query only on that first hop; afterwards the cookie
+  // is the session, so the token never has to reach the client's JavaScript.
+  const token =
+    requestUrl.searchParams.get('vllora_token') || getCookie(c, SSO_COOKIE);
   if (!token) return fail(400, 'Token lipsă.');
   const payload = await verifySso(secret, token);
   if (!payload) return fail(401, 'Link expirat sau invalid.');
-  // The token is bound to one domain; presenting it on another site must fail.
-  if (payload.domain !== tenant.domain) return fail(401, 'Link expirat sau invalid.');
+  // The token is bound to one site and one hostname; presenting it anywhere else
+  // must fail, including an alias host that resolves to a different site.
+  const host = c.get('host').toLowerCase();
+  if (payload.domain !== host && payload.domain !== tenant.domain.toLowerCase())
+    return fail(401, 'Link expirat sau invalid.');
+  if (payload.site_id && payload.site_id !== tenant.id)
+    return fail(401, 'Link expirat sau invalid.');
   if (tenant.status !== 'active')
     return fail(403, 'Site-ul este în mentenanță.');
   // On a tenant host the portal only accepts a `client_admin` session scoped to
@@ -193,36 +253,55 @@ export async function redeemSso(c: Ctx) {
   }
   if (!user) return fail(503, 'Sesiunea SSO nu a putut fi creată.');
   const session = random(),
-    host = c.get('host'),
+    sessionHost = c.get('host'),
     digest = await hash(session),
+    actorLabel = `agentie:${tenant.domain}`,
     [inserted] = await c.env.DB.batch([
       stmt(
         c.env,
-        "INSERT INTO sessions(token_hash,user_id,host,password_version,expires_at) VALUES(?,?,?,?,?)",
+        "INSERT INTO sessions(token_hash,user_id,host,password_version,expires_at,kind,actor) VALUES(?,?,?,?,?,'agency',?)",
         digest,
         user.id,
-        host,
+        sessionHost,
         user.password_version,
         Date.now() + SSO_SESSION_TTL * 1000,
+        actorLabel,
       ),
       stmt(
         c.env,
-        'INSERT INTO audit_log(actor_id,site_id,action,at) VALUES(?,?,?,?)',
+        'INSERT INTO audit_log(actor_id,site_id,action,at,actor_label) VALUES(?,?,?,?,?)',
         user.id,
         tenant.id,
         'hub_sso_login',
         Date.now(),
+        actorLabel,
       ),
     ]);
   if (!inserted.meta.changes) return fail(503, 'Sesiunea SSO nu a putut fi creată.');
+  // The session must be usable by the site's own integration, which lives on the
+  // tenant domain outside any /admin prefix; host scoping keeps it site-local.
+  const secure =
+    requestUrl.protocol === 'https:' || c.get('host').endsWith('.e2b.app');
   setCookie(c, SID, session, {
-    path: '/admin',
+    path: '/',
     httpOnly: true,
     sameSite: 'Lax',
-    secure:
-      new URL(c.req.url).protocol === 'https:' ||
-      c.get('host').endsWith('.e2b.app'),
+    secure,
     maxAge: SSO_SESSION_TTL,
   });
-  return c.json({ ok: true, payload: { role: payload.role, exp: payload.exp } });
+  // The address bar must not keep the token: it would end up in the history and
+  // in the Referer of the next request. A browser is redirected to the site's
+  // own /admin, without the token; an API caller still gets JSON.
+  const wantsHtml =
+    (c.req.header('Accept') || '').includes('text/html') &&
+    requestUrl.searchParams.has('vllora_token');
+  if (wantsHtml) {
+    c.header('Cache-Control', 'no-store');
+    c.header('Referrer-Policy', 'no-referrer');
+    return c.redirect('/admin', 302);
+  }
+  return c.json({
+    ok: true,
+    payload: { role: payload.role, exp: payload.exp, site_id: tenant.id },
+  });
 }

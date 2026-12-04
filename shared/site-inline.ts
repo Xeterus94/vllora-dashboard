@@ -7,8 +7,6 @@ export type InlineField =
   | { source: 'text'; field: CmsTextField }
   | { source: 'page'; page: string; id: string };
 
-export const inlineAttribute = 'data-vllora-inline';
-
 const singleLine = new Set<CmsTextField>([
   'siteName',
   'heroTitle',
@@ -56,7 +54,7 @@ export const inlineLimit = (field: CmsTextField) =>
 export const inlineLabel = (field: CmsTextField) =>
   inlineLabels[field] ?? field;
 
-export const inlineLabels: Partial<Record<CmsTextField, string>> = {
+const inlineLabels: Partial<Record<CmsTextField, string>> = {
   siteName: 'Numele site-ului',
   heroTitle: 'Titlu principal',
   heroSubtitle: 'Subtitlu',
@@ -80,9 +78,6 @@ export const inlineLabels: Partial<Record<CmsTextField, string>> = {
 
 // The page side: mark every editable element so the overlay can find it, and
 // report clicks back to the portal. Only messages from the portal origin count.
-export const inlineHintStyle =
-  'outline:2px dashed rgba(107,28,46,.55);outline-offset:2px;border-radius:4px;cursor:text';
-
 // Messages exchanged between the portal and the framed page while editing.
 export const inlineMessages = {
   pick: 'vllora:inline-pick',

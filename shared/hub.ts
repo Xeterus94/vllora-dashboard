@@ -16,13 +16,13 @@ export const projectTypeLabels: Record<ProjectType, string> = {
   prezentare: 'Prezentare',
 };
 
-export const clientStatuses = ['active', 'suspended'] as const;
+const clientStatuses = ['active', 'suspended'] as const;
 export type ClientStatus = (typeof clientStatuses)[number];
 export const isClientStatus = (value: unknown): value is ClientStatus =>
   typeof value === 'string' &&
   (clientStatuses as readonly string[]).includes(value);
 
-export const invoiceStatuses = ['unpaid', 'paid'] as const;
+const invoiceStatuses = ['unpaid', 'paid'] as const;
 export type InvoiceStatus = (typeof invoiceStatuses)[number];
 
 export const licensePrefix = 'vllora_live_';
@@ -118,7 +118,9 @@ const startOfMonth = (value: number) => {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
 };
 
-export const nextBillingDay = (billingDay: number, from = new Date()) => {
+
+const nextBillingDay = (billingDay: number, from = new Date()) => {
+
   const day = Math.min(28, Math.max(1, Math.round(billingDay) || 1));
   const candidate = new Date(
     from.getFullYear(),
@@ -208,14 +210,8 @@ export type HubOverview = {
 
 // The licence check answers these states; a suspended client must be stopped on
 // the public site, not only in this dashboard.
-export const licenseStates = ['active', 'suspended', 'unknown'] as const;
+const licenseStates = ['active', 'suspended', 'unknown'] as const;
 export type LicenseState = (typeof licenseStates)[number];
 
 // A client is "connected" when it pinged in the last 24 hours.
 export const pingWindowMs = 24 * 60 * 60 * 1000;
-
-// The portal blueprint a hub project turns into when its site is provisioned.
-export const projectSiteType: Record<
-  ProjectType,
-  'ecommerce' | 'appointments' | 'presentation'
-> = { ecommerce: 'ecommerce', booking: 'appointments', prezentare: 'presentation' };

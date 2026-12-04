@@ -16,7 +16,7 @@ import {
 // The hub is a single-operator console. There is no user table: the operator is
 // whoever holds ADMIN_EMAIL + ADMIN_PASSWORD, and the session lives in KV so a
 // suspended tenant (refused by the portal's D1 auth) cannot lock the operator out.
-export const HUB_COOKIE = 'vllora_hub';
+const HUB_COOKIE = 'vllora_hub';
 const SESSION_TTL = 12 * 60 * 60;
 const MINUTE = 60 * 1000;
 
@@ -81,7 +81,7 @@ export async function startHubSession(c: Ctx, email: string) {
   return session;
 }
 
-export async function readSession(c: Ctx): Promise<HubSession | null> {
+async function readSession(c: Ctx): Promise<HubSession | null> {
   if (!c.env.SESSIONS) return null;
   const token = getCookie(c, HUB_COOKIE);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;

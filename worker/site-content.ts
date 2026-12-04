@@ -404,7 +404,7 @@ export async function editorContent(c: Ctx, site: string) {
       raw,
       false,
       undefined,
-      c.get('tenant') ? '/admin' : '',
+      '',
     ),
     revision: await hash(raw ?? ''),
   });
@@ -469,7 +469,7 @@ export async function publishContent(c: Ctx, site: string) {
     next,
     true,
     undefined,
-    c.get('tenant') ? '/admin' : '',
+    '',
   );
   const [result] = await c.env.DB.batch([
     stmt(

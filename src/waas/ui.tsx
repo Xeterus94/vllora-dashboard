@@ -47,7 +47,7 @@ export const ago = (value: number | null | undefined) => {
   return day(value);
 };
 
-export const errorText = (error: unknown) =>
+const errorText = (error: unknown) =>
   error instanceof HubError
     ? error.message
     : 'Operațiunea nu a putut fi finalizată.';
@@ -85,10 +85,6 @@ export function Panel({
   );
 }
 
-export const Eyebrow = ({ children }: { children: ReactNode }) => (
-  <p className="waas-label">{children}</p>
-);
-
 export function Loading({ label }: { label: string }) {
   return (
     <p role="status" className="flex items-center gap-2 text-sm text-[#9ca3af]">
@@ -117,7 +113,7 @@ export const Empty = ({ children }: { children: ReactNode }) => (
 
 type Tone = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
 
-export const buttonClass = (tone: Tone = 'secondary', size: 'sm' | 'md' = 'md') => {
+const buttonClass = (tone: Tone = 'secondary', size: 'sm' | 'md' = 'md') => {
   const base =
     'inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none';
   const sizes = {

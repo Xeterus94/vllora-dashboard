@@ -138,7 +138,7 @@ type Claims = {
   nonce?: string;
 };
 
-export async function verifyIdToken(
+async function verifyIdToken(
   c: Ctx,
   token: string,
   expected: { audience: string; nonce: string },
@@ -177,15 +177,6 @@ const LOGIN_PAGE = '/hub/';
 
 // Errors never land in the address bar as text: the reason travels as a short
 // code and the login screen turns it into a sentence.
-const codes: Record<string, string> = {
-  cancelled: 'Autorizarea a fost anulată.',
-  invalid_state: 'Sesiunea de autorizare a expirat. Încearcă din nou.',
-  provider_failed: 'Google nu a confirmat autentificarea. Încearcă din nou.',
-  email_missing: 'Google nu a trimis o adresă de email verificată.',
-  email_not_allowed: 'Contul ales nu are acces la acest hub.',
-};
-
-export const oauthErrorText = (code: string) => codes[code] ?? null;
 
 const back = (c: Ctx, error: string) =>
   c.redirect(`${new URL(c.req.url).origin}${LOGIN_PAGE}?oauth_error=${error}`, 302);

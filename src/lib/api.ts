@@ -70,7 +70,7 @@ export type SiteDetail = {
   server_key_configured: boolean;
   currency_locked: boolean;
 };
-export type MediaItem = {
+type MediaItem = {
   id: string;
   name: string;
   url: string;
@@ -109,7 +109,9 @@ export type AuditEntry = {
   at: number;
   username: string | null;
 };
-export const mount = /^\/admin(?:\/|$)/.test(location.pathname) ? '/admin' : '';
+// The staff console is served from the platform host and /portal-admin/, so its
+// API calls use absolute /api paths. The client-facing /admin mount (which
+// rewrote them to /admin/api/…) no longer exists, so nothing may read `mount`.
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -124,7 +126,8 @@ export async function request<T>(
   body?: unknown,
 ): Promise<T> {
   const form = body instanceof FormData;
-  const res = await fetch(`${mount}/api${path}`, {
+  // Relative, so the same bundle works on the platform host and /portal-admin/.
+  const res = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
     cache: 'no-store',

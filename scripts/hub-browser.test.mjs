@@ -83,7 +83,7 @@ test(
     assert.match(await suspended.innerText(), /SUSPENDAT/);
     assert.equal(
       await suspended
-        .getByRole('button', { name: 'Administrează Site (Super Admin SSO)' })
+        .getByRole('button', { name: 'Deschide admin-ul site-ului' })
         .isDisabled(),
       true,
     );
@@ -125,11 +125,11 @@ test(
     });
     const active = activeRow();
     await active
-      .getByRole('button', { name: 'Administrează Site (Super Admin SSO)' })
+      .getByRole('button', { name: 'Deschide admin-ul site-ului' })
       .click();
     await page
       .getByRole('status')
-      .filter({ hasText: 'Link SSO generat pentru frizeria-test.ro' })
+      .filter({ hasText: 'Se deschide https://frizeria-test.ro/admin' })
       .waitFor();
     const opened = await page.evaluate(() => window.__opened ?? []);
     assert.equal(opened.length, 1, 'exactly one SSO tab must be opened');

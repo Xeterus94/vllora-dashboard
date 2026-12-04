@@ -99,7 +99,7 @@ interface Stored {
   config: string;
   server_key_hash: string | null;
 }
-export const storedMetrics = (env: Env, id: string) =>
+const storedMetrics = (env: Env, id: string) =>
   stmt(
     env,
     'SELECT config,server_key_hash FROM site_metric_settings WHERE site_id=?',

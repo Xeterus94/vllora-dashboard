@@ -1,3 +1,4 @@
+import { TENANT_WORKER_PATHS } from '../shared/portal-paths';
 import { audit, stmt, type Env, type Site } from './core';
 interface Zone {
   id: string;
@@ -163,20 +164,24 @@ export async function syncRoute(env: Env, site: Site, actor: string) {
       const script = env.WORKER_SCRIPT_NAME || 'vllora-backoffice';
       const zone = await zoneOf(env, site.domain);
       if (zone) {
-        const pattern = `${site.domain}/admin*`,
-          path = `/zones/${encodeURIComponent(zone.id)}/workers/routes`;
-        const existing = (await cf<Route[]>(env, path)).find(
-          (r) => r.pattern === pattern || r.pattern === `https://${pattern}`,
-        );
+        const patterns = TENANT_WORKER_PATHS.map((p) => `${site.domain}${p}`),
+          path = `/zones/${encodeURIComponent(zone.id)}/workers/routes`,
+          routes = await cf<Route[]>(env, path),
+          existing = routes.find((r) =>
+            patterns.includes(r.pattern.replace(/^https:\/\//, '')),
+          );
         if (existing && existing.script !== script) status = 'conflict';
         else if (existing)
           status = 'active'; // Never take ownership of an independently provisioned route.
         else {
-          const created = await cf<Route>(env, path, 'POST', {
-            pattern,
-            script,
-          });
-          routeId = created.id;
+          // One route per delegated path; the API is what the site integration
+          // uses, media and tracking keep the public site working.
+          const created = [];
+          for (const pattern of patterns)
+            created.push(
+              await cf<Route>(env, path, 'POST', { pattern, script }),
+            );
+          routeId = created[0]?.id ?? routeId;
           zoneId = zone.id;
           status = 'active';
         }
@@ -211,7 +216,10 @@ export async function removeRoute(env: Env, site: Site) {
     (r) => r.id === site.route_id,
   );
   if (
-    route?.pattern === `${site.domain}/admin*` &&
+    route &&
+    TENANT_WORKER_PATHS.some(
+      (p) => route.pattern.replace(/^https:\/\//, '') === `${site.domain}${p}`,
+    ) &&
     route.script === (env.WORKER_SCRIPT_NAME || 'vllora-backoffice')
   )
     await cf(env, `${path}/${encodeURIComponent(route.id)}`, 'DELETE');

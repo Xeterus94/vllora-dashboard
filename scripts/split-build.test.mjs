@@ -95,11 +95,12 @@ test('Generatorul CMS v2 citește valorile originalelor publice fără a rescrie
   );
 });
 
-test('adaptorul Pages păstrează site-ul normal și trimite doar /admin la Worker-ul portalului', async () => {
+test('adaptorul Pages păstrează site-ul normal și trimite doar API-ul la Worker', async () => {
   const routes = JSON.parse(
     await read('integrations/pages-client/_routes.json'),
   );
-  assert.deepEqual(routes.include, ['/admin', '/admin/*']);
+  // /admin is gone; the site delegates its API, tracking and media only.
+  assert.deepEqual(routes.include, ['/api/*', '/track.js', '/media/*']);
   const observed = [];
   const env = {
     ASSETS: {
@@ -116,15 +117,23 @@ test('adaptorul Pages păstrează site-ul normal și trimite doar /admin la Work
     },
   };
   const host = 'https://example-client.pages.dev';
-  for (const path of ['/', '/administrator', '/assets/app.js']) {
+  for (const path of [
+    '/',
+    '/administrator',
+    '/admin',
+    '/admin/',
+    '/admin/api/auth/login',
+    '/assets/app.js',
+  ]) {
     const request = new Request(`${host}${path}`);
     assert.equal(await (await pages.fetch(request, env)).text(), 'site');
     assert.deepEqual(observed.pop(), ['assets', request]);
   }
   for (const path of [
-    '/admin',
-    '/admin/',
-    '/admin/api/auth/login?from=client',
+    '/api/auth/login',
+    '/api/portal/content',
+    '/track.js',
+    '/media/sites/x/logo.webp',
   ]) {
     const request = new Request(`${host}${path}`, {
       method: 'POST',
@@ -134,7 +143,7 @@ test('adaptorul Pages păstrează site-ul normal și trimite doar /admin la Work
     assert.deepEqual(observed.pop(), ['portal', request]);
   }
   assert.equal(
-    (await pages.fetch(new Request(`${host}/admin/`), { ASSETS: env.ASSETS }))
+    (await pages.fetch(new Request(`${host}/api/auth/login`), { ASSETS: env.ASSETS }))
       .status,
     503,
   );

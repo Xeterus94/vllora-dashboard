@@ -419,16 +419,18 @@ export function TenantTable({
                               size="sm"
                               tone="primary"
                               testId={`sso-${client.id}`}
-                              ariaLabel="Administrează Site (Super Admin SSO)"
-                              disabled={client.status !== 'active'}
+                              ariaLabel="Deschide admin-ul site-ului"
+                              disabled={client.status !== 'active' || !client.site_id}
                               title={
-                                client.status === 'active'
-                                  ? 'Intră în /admin pe domeniul clientului'
-                                  : 'Reactivează clientul pentru SSO'
+                                client.status !== 'active'
+                                  ? 'Reactivează clientul pentru a deschide administrarea'
+                                  : !client.site_id
+                                    ? 'Creează mai întâi site-ul în portal'
+                                    : `Deschide https://${client.store_domain}/admin cu o sesiune de agenție valabilă 60 de secunde`
                               }
                               onClick={() => onSso(client)}
                             >
-                              <ShieldCheck size={11} /> SSO
+                              <ShieldCheck size={11} /> Deschide admin-ul
                             </Button>
                             <Button
                               size="sm"

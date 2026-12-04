@@ -6,6 +6,9 @@ export const permissions = {
   stats: 'Statistici și rapoarte',
   notes: 'Notițe către echipă',
   access: 'Accesul contului (recuperare, deconectare)',
+  // Per-site integrations (curier, contabilitate). Secrets are written once and
+  // never read back, so this is „configure", not „see the keys".
+  integrations: 'Integrări (configurare, fără citirea secretelor)',
 } as const;
 export type Permission = keyof typeof permissions;
 export const permissionIds = Object.keys(permissions) as Permission[];
@@ -15,7 +18,7 @@ export const presets = {
   admin: {
     label: 'Administrator',
     description: 'Poate face tot în site-ul lui.',
-    permissions: ['content', 'media', 'stats', 'notes', 'access'],
+    permissions: ['content', 'media', 'stats', 'notes', 'access', 'integrations'],
   },
   editor: {
     label: 'Editor',

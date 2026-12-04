@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Check, Copy, ImageOff } from 'lucide-react';
-import { portalLabel, type PortalBrand } from '../../shared/portal-brand';
+import type { PortalBrand } from '../../shared/portal-brand';
 import { message } from '../lib/api';
 import { initials, vlloraLogoUrl } from '../lib/brand';
 
@@ -14,12 +14,12 @@ export function VlloraLogo() {
   return <img className="site-logo" src={vlloraLogoUrl} alt="" />;
 }
 
+// The site mark inside the staff console: the client's own logo, else initials
+// in the site language. Only the console uses it now (the client portal is gone).
 export function Logo({
   site,
-  fallback,
 }: {
   site?: Pick<PortalBrand, 'logo_url' | 'name'> | null;
-  fallback?: string;
 }) {
   const [failed, setFailed] = useState('');
   return (
@@ -31,21 +31,9 @@ export function Logo({
           alt=""
         />
       ) : (
-        initials(site?.name || fallback || '')
+        initials(site?.name || '')
       )}
     </span>
-  );
-}
-export function TenantBrand({ site }: { site?: PortalBrand | null }) {
-  const name = site?.name || location.hostname;
-  return (
-    <div className="brand-lockup">
-      <Logo site={site} fallback={name} />
-      <div>
-        <p>{name}</p>
-        <span className="eyebrow tenant-label">{portalLabel}</span>
-      </div>
-    </div>
   );
 }
 export function CopyButton({

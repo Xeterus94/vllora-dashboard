@@ -5,7 +5,7 @@ Un singur Worker, `vllora-dashboard`, publică din acest repository panoul maste
 | Interfață | Adresă | Rol |
 | --- | --- | --- |
 | **Panoul master complet** | [vllora-dashboard.ionstefan0904.workers.dev](https://vllora-dashboard.ionstefan0904.workers.dev/) | Designul original, cu portofoliu, MRR, abonamente, CMS, setările studioului și modul demo. |
-| **Portal client** | `https://domeniul-clientului.ro/admin` | Interfața React simplificată. Clientul își schimbă parola temporară la prima autentificare și vede numai propriul site. |
+| **API client** | `https://domeniul-clientului.ro/api/*` | Site-ul clientului își servește propriul `/admin` și se conectează la `/api/auth/*` și `/api/portal/*`. Contractul: [docs/contract-dashboard-local.md](docs/contract-dashboard-local.md). |
 | **Administrare portaluri client** | [vllora-dashboard…workers.dev/portal-admin/](https://vllora-dashboard.ionstefan0904.workers.dev/portal-admin/) | Operațiuni de staff pentru portaluri: înregistrarea site-ului, accesul clientului, branding, media, metrici și jurnal. |
 
 Panoul master nu redirecționează spre vechiul proiect Pages și nu apelează Worker-ul `dashboard-master`. Site-urile din portofoliu și portalurile folosesc aceleași înregistrări din D1 (`vllora_backoffice`).
@@ -29,7 +29,7 @@ npm run build
 npm run dev                       # http://localhost:8787
 ```
 
-`npm run dev` servește panoul complet la `http://localhost:8787/` și administrarea portalurilor la `/portal-admin/`. Rulează `npm run build` din nou după modificarea interfețelor (`npm run build:master` e suficient dacă ai schimbat numai `master/`). `npm run dev:ui` oferă și un proxy Vite pe portul 3000, dar folosește aceleași builduri pentru rutele Worker-ului. Pentru portalul local, configurează `127.0.0.1 siteclient.com` în fișierul hosts, creează site-ul `siteclient.com` în master, apoi intră la `http://siteclient.com:8787/admin`.
+`npm run dev` servește panoul complet la `http://localhost:8787/` și administrarea portalurilor la `/portal-admin/`. Rulează `npm run build` din nou după modificarea interfețelor (`npm run build:master` e suficient dacă ai schimbat numai `master/`). `npm run dev:ui` oferă și un proxy Vite pe portul 3000, dar folosește aceleași builduri pentru rutele Worker-ului. Pentru API-ul local al unui client, configurează `127.0.0.1 siteclient.com` în fișierul hosts, creează site-ul `siteclient.com` în master, apoi apelează `http://siteclient.com:8787/api/portal/me`.
 
 Inițializează masterul o singură dată prin `POST /api/bootstrap` (vezi mai jos, folosind URL-ul local și tokenul din `.dev.vars`). Nu există parole demo în runtime.
 
@@ -66,7 +66,7 @@ Testele pornesc un Workerd izolat cu baze efemere; nu porni aplicația separat. 
    ```
 
 2. În `wrangler.jsonc` completează `database_id`. Pentru hub, deblochează linia `kv_namespaces` cu `id`-ul primit de la `kv namespace create SESSIONS`: Wrangler refuză la deploy un `id` placeholder (`KV namespace 'REPLACE_WITH_KV_NAMESPACE_ID' is not valid`), deci cât timp namespace-ul nu există binding-ul rămâne comentat, iar `/hub` răspunde că nu este configurat — restul portalului funcționează normal. Dacă folosești KV, adaugă `"kv_namespaces": [{"binding":"BRAND_CACHE","id":"ID_UL_TĂU"}]`. Setează `APP_ORIGIN` și `MASTER_API_BASE` la originea HTTPS reală a platformei și configurează domeniul personalizat în Cloudflare (sau adaugă `routes: [{ pattern: "portal.domeniu.ro", custom_domain: true }]` în configurație). Lasă `assets.run_worker_first: true`: fără el, hostname-ul poate să nu fie verificat înainte de servirea shell-ului.
-3. Aplică `npm run db:init` **înainte de deploy**, după backup pentru o bază existentă. Migrațiile numerotate din `worker/migrations/` se aplică în ordine (cele mai recente sunt `0008_user_permissions.sql` (drepturile pe cont), `0009_site_type.sql` (tipul site-ului), `0010_agency_hub.sql` (clienți, facturi și alerte pentru agenție) și `0011_presentation_projects.sql` (tipul de proiect `prezentare`)); `worker/schema.sql` este echivalentul pentru o **bază goală**. Pentru o instalare externă care are deja tabele dar nu are istoricul Wrangler, compară schema și aplică doar migrările lipsă (nu rula schema completă peste datele existente).
+3. Aplică `npm run db:init` **înainte de deploy**, după backup pentru o bază existentă. Migrațiile numerotate din `worker/migrations/` se aplică în ordine (cele mai recente sunt `0008_user_permissions.sql` (drepturile pe cont), `0009_site_type.sql` (tipul site-ului), `0010_agency_hub.sql` (clienți, facturi și alerte pentru agenție), `0011_presentation_projects.sql` (tipul de proiect `prezentare`), `0012_portal_admin_link.sql` (sesiuni de agenție pentru `/admin`) și `0013_integrations.sql` (integrări per site)); `worker/schema.sql` este echivalentul pentru o **bază goală**. Pentru o instalare externă care are deja tabele dar nu are istoricul Wrangler, compară schema și aplică doar migrările lipsă (nu rula schema completă peste datele existente).
 4. Configurează secretele cu `npx wrangler secret put NUME` (niciun secret nu se pune în Git):
 
    | Secret | Utilizare |
@@ -93,24 +93,28 @@ Testele pornesc un Workerd izolat cu baze efemere; nu porni aplicația separat. 
    ```
 
    Setează și verifică adresa master din **Email recuperare**; clientului îi configurezi adresa din **Acces client**. Trimite un link de test în fiecare caz. În producție furnizorul este întotdeauna Resend, chiar dacă este setat un URL mock de dezvoltare. Fără o adresă salvată, recuperarea automată nu este disponibilă pentru acel cont.
-6. Pentru client: domeniul trebuie să fie într-o zonă Cloudflare cu DNS proxied. Worker-ul încearcă să configureze `domeniu-client.ro/admin*`; în editor → **Acces client** poți reîncerca. Dacă zona nu e accesibilă tokenului, adaugă ruta manual, cu scriptul `vllora-dashboard`. Verifică să nu existe un alt admin la acel prefix. Hostname-ul suplimentar (`portal_host`) necesită DNS, certificat și rutare separată; hostname-urile sunt potrivite exact. Domeniul principal rămâne identitatea site-ului; pentru alt domeniu folosește un alias de portal sau creează un site nou.
+6. Pentru client: domeniul trebuie să fie într-o zonă Cloudflare cu DNS proxied. Worker-ul încearcă să configureze rutele `domeniu-client.ro/api/*`, `/track.js` și `/media/*`; în editor → **Acces client** poți reîncerca. Dacă zona nu e accesibilă tokenului, adaugă ruta manual, cu scriptul `vllora-dashboard`. Verifică să nu existe deja o rută pe acele prefixe. Hostname-ul suplimentar (`portal_host`) necesită DNS, certificat și rutare separată; hostname-urile sunt potrivite exact. Domeniul principal rămâne identitatea site-ului; pentru alt domeniu folosește un alias de portal sau creează un site nou.
 
-### `/admin` pe site-uri de client găzduite în Pages
+### Conectarea unui site de client găzduit în Pages
 
-Ghid pas cu pas, cu prompt gata de copiat pentru agentul care lucrează pe site-ul clientului: [docs/prompt-admin.md](docs/prompt-admin.md).
+Contractul de integrare (endpoint-uri, permisiuni, CSRF, checklist de verificare) și promptul gata de copiat pentru agentul care lucrează pe site-ul clientului: [docs/prompt-admin.md](docs/prompt-admin.md).
 
-Pentru un hostname partajat `*.pages.dev` (de exemplu `frizeriata.pages.dev`) nu poți crea o rută de zonă Workers `/admin*` pe acel hostname. Ai două opțiuni:
+Aplicația `/admin` nu mai există: un domeniu de client **nu** mai servește nicio interfață de administrare. Site-ul își păstrează paginile proprii și apelează API-ul platformei.
 
-- Folosește un domeniu propriu cu DNS proxied și configurează ruta `/admin*` pentru `vllora-dashboard`, conform pașilor de mai sus.
-- Dacă proiectul Pages al clientului este în același cont cu `vllora-dashboard`, înregistrează hostname-ul exact în **Administrare portaluri client → Adaugă site**, apoi adaugă un **Service Binding** numit `VLLORA_PORTAL`, cu destinația `vllora-dashboard`, în setările **Production** ale proiectului Pages al clientului. Copiază fișierele din `integrations/pages-client/` în rădăcina **outputului de build al acelui client** și redeployează proiectul client. `_routes.json` trimite doar `/admin` și `/admin/*` către adaptor; `_worker.js` păstrează URL-ul original, iar portalul verifică hostname-ul și sesiunea. Dacă proiectul are deja `_worker.js`, Functions sau `_routes.json`, integrează ramura `/admin` în configurația existentă; nu suprascrie rutele aplicației clientului.
+Pentru un hostname partajat `*.pages.dev` (de exemplu `frizeriata.pages.dev`) nu poți crea o rută de zonă Workers pe acel hostname. Ai două opțiuni:
 
-Adaptorul este opțional și **nu se instalează pe proiectul Pages al masterului**. După configurare, testează atât pagina publică a clientului, cât și `/admin`. Activarea în contul de producție se face separat, în proiectul fiecărui client.
+- Folosește un domeniu propriu cu DNS proxied și configurează rutele `/api/*`, `/track.js` și `/media/*` pentru `vllora-dashboard`, conform pașilor de mai sus.
+- Dacă proiectul Pages al clientului este în același cont cu `vllora-dashboard`, înregistrează hostname-ul exact în **Administrare portaluri client → Adaugă site**, apoi adaugă un **Service Binding** numit `VLLORA_PORTAL`, cu destinația `vllora-dashboard`, în setările **Production** ale proiectului Pages al clientului. Copiază fișierele din `integrations/pages-client/` în rădăcina **outputului de build al acelui client** și redeployează proiectul client. `_routes.json` trimite doar `/api/*`, `/track.js` și `/media/*` către adaptor; `_worker.js` păstrează URL-ul original, iar Worker-ul verifică hostname-ul și sesiunea. Dacă proiectul are deja `_worker.js`, Functions sau `_routes.json`, integrează aceste prefixe în configurația existentă; nu suprascrie rutele aplicației clientului.
+
+Adaptorul este opțional și **nu se instalează pe proiectul Pages al masterului**. După configurare, testează pagina publică a clientului și un apel autentificat la `/api/portal/me`. Activarea în contul de producție se face separat, în proiectul fiecărui client.
+
+Sesiunile de client sunt cookie-uri `Path=/` limitate la hostname-ul site-ului (coloana `host` din `sessions`), deci integrarea de pe domeniul clientului le folosește direct, fără prefix `/admin`.
 
 ### Administrare site în panoul master
 
 Editorul de client (master) și pagina de detaliu din **Administrare portaluri client** au aceeași secțiune „Administrare site / Site administration”:
 
-- **Modul de mentenanță** folosește suspendarea existentă (`PATCH /api/admin/sites/:id` cu `status`). Site-ul public, `/admin` și `GET /api/content` nu mai răspund până la reactivare; nu există încă o pagină „back soon” personalizată.
+- **Modul de mentenanță** folosește suspendarea existentă (`PATCH /api/admin/sites/:id` cu `status`). Site-ul public, API-ul clientului și `GET /api/content` nu mai răspund până la reactivare; nu există încă o pagină „back soon” personalizată.
 - **Publică modificările în așteptare** nu are o coadă: conținutul se publică direct din editor, iar acțiunea deschide editorul. Nu se afișează un număr inventat de modificări.
 - **Certificat SSL** este doar citit: `GET /api/admin/sites/:id/certificate` întoarce `state` (`active`/`expiring`/`expired`/`none`/`unmanaged`/`unconfigured`/`error`), `expires_on`, `days_left` și `pack_status` pentru domeniul portalului. Cere `CF_API_TOKEN` cu **Zone:Read**; fără el răspunde `unconfigured`. Cloudflare reînnoiește automat certificatele administrate, deci dashboardul nu forțează o reînnoire.
 - **Cereri de conținut** rămâne marcat „Neconectat”: nu există încă un inbox de cereri în D1/Worker, deci nu se afișează valori simulate.
@@ -118,20 +122,7 @@ Editorul de client (master) și pagina de detaliu din **Administrare portaluri c
 ### Media și branding
 
 - `MEDIA_PUBLIC_BASE` gol: fișierele sunt publice prin Worker, cu ETag și CSP `sandbox`. Dacă ai nevoie de livrare directă, configurează **R2 → Public access → Custom domain** pe un **domeniu dedicat imaginilor** și setează `MEDIA_PUBLIC_BASE=https://cdn.domeniu.ro`. URL-urile vechi ale Worker-ului rămân funcționale. Nu încărca documente private; cache-urile deja populate nu expiră instantaneu la ștergere.
-- `/admin/` afișează **numele site-ului · Admin Dashboard**, logoul și paleta site-ului inclusiv înainte de autentificare și în ecranele de parolă. Shellul este specific hostname-ului și nu include notițe, date de cont sau tokenuri. Dacă nu există logo, afișează inițialele numelui site-ului.
-- Sigla platformei este `public/assets/vllora-logo.svg`, folosită în panoul master și în administrarea portalurilor, și rămâne iconița implicită a tabului. În `/admin/`, **iconița din tab este logoul site-ului** — inclusiv înainte de autentificare, când vine din shell — apoi faviconul configurat separat, iar dacă niciunul nu există, un pătrat cu inițialele site-ului în culoarea lui primară (SVG inline, fără cerere suplimentară). Sigla platformei apare doar dacă site-ul nu are nici nume, nici culori. Logoul clientului (sau inițialele lui) rămâne distinct în antet, iar iconița este reaplicată la fiecare navigare în aplicație, nu doar la încărcarea paginii.
-- La creare și **Configurare → Branding → Rescan**, Worker-ul caută mai întâi `/.well-known/vllora-brand.json`. Fără manifest, încearcă numele din metadatele HTML, logo din JSON-LD, o imagine marcată cu `data-brand-logo` / `class="site-logo"` sau o iconiță acceptată, și culori din HTML sau din variabile declarate în până la două foi CSS de pe hostname-ul site-ului. Logoul detectat este copiat în R2. Setările manuale se păstrează la rescan dacă nu alegi **Forțează rescan**.
-- Pentru un branding exact atunci când site-ul nu îl declară detectabil, setează în master numele, culorile, tema și logoul din biblioteca media, sau adaugă pe site manifestul de mai jos (cu valorile reale și un URL către un logo existent), apoi folosește **Forțează rescan**. Nu este necesară o migrare D1 sau înlocuirea adaptorului Pages pentru afișarea brandingului.
-
-  ```json
-  {
-    "name": "Numele site-ului",
-    "logo": "/assets/logo.webp",
-    "colors": { "primary": "#6b1c2e", "secondary": "#895c29", "accent": "#f6e6bc" },
-    "scheme": "light"
-  }
-  ```
-- Limite: 8 MiB/fișier, 200 MiB/site. SVG-urile cu funcționalități active nu sunt acceptate nici prin API; combinațiile de elemente/atribute suportate sunt în `worker/media.ts`. La încărcarea de pe dispozitiv, imaginile sunt redimensionate după destinație și comprimate în WebP static. Când browserul nu poate exporta WebP nativ, se încarcă un encoder WebAssembly local; dacă se poate decoda, dar nu se poate converti, nu se încarcă originalul. API-ul multipart respinge formatele de imagine diferite de WebP; documentele PDF rămân PDF. Importul server-side de la URL, brandingul detectat automat și fișierele existente păstrează formatul original.
+- Sigla platformei este `public/assets/vllora-logo.svg`, folosită în panoul master, în `/portal-admin/` și în `/hub/`, și rămâne iconița implicită a tabului. Logoul și culorile fiecărui client rămân în editorul lui de conținut și în API-ul public; nu mai există un shell de admin pe domeniul clientului care să le afișeze.
 - Pentru site-uri cu `logo_data` vechi, după migrațiile D1 apelează `POST /api/admin/maintenance/migrate-logos` cu sesiunea master. Este idempotent; rândurile neacceptate apar în `skipped` și nu sunt șterse.
 
 ### Tracking și metrici de business
@@ -160,16 +151,18 @@ curl -X POST https://portal.domeniu.ro/api/collect-event \
 
 ### Rute API principale
 
-| Worker administrare portaluri | Domeniu client (`/admin` prefix) |
+| Worker administrare portaluri | Domeniu client (aceeași cale, fără prefix) |
 | --- | --- |
-| `/api/auth/{login,me,logout,change-password,forgot-password,reset-password,sessions/revoke-all}` | `/admin/api/auth/...`, cu aceleași operații |
+| `/api/auth/{login,me,logout,change-password,forgot-password,reset-password,sessions/revoke-all}` | identic, cu sesiune limitată la hostname-ul site-ului |
 | `PATCH /api/auth/recovery-email` | — |
-| `/api/admin/{overview,sites,audit}`, `/api/admin/sites/:id/{users,stats,metrics,metrics-key,media,refresh-branding,sync-route}` | `/admin/api/portal/{me,stats,metrics,media}`, `GET/PUT /admin/api/portal/content`, `PATCH /admin/api/portal/site` |
+
+| `/api/admin/{overview,sites,audit}`, `/api/admin/sites/:id/{users,stats,metrics,metrics-key,media,refresh-branding,sync-route}` | `/api/portal/{me,stats,metrics,media}`, `GET/PUT /api/portal/content`, `PATCH /api/portal/site` |
+
 | `/api/hub/{auth/login,auth/logout,auth/me,overview,clients,tenants,invoices,alerts,activity,generate-sso}`, `DELETE /api/hub/clients/:id`, `/api/hub/clients/:id/activity` | — (`/hub/` doar pe hostname-ul platformei) |
 | `/api/oauth/{providers,start/google,callback}` (public: login cu Google) | — |
 | `POST /api/public/verify-license` (public, `Authorization: Bearer vllora_live_…`) | — |
 | `/api/admin/users/:id` (PATCH/DELETE), `/api/admin/users/:id/reset-password` (POST) | — |
-| `/track.js`, `POST /api/{collect,collect-event}`, `GET /media/<key>` | `GET /admin/media/<key>` |
+| `/track.js`, `POST /api/{collect,collect-event}`, `GET /media/<key>` | identic (media publică a site-ului) |
 
 Rapoartele acceptă `days=7`, `30`, `90` sau `365`, inclusiv ziua UTC curentă. Actualizarea automată și cronul la **02:15 UTC** nu înlocuiesc verificarea cu trafic real după deploy.
 
@@ -184,10 +177,12 @@ O consolă separată pentru agenție, pe hostname-ul platformei: clienți, licen
 - **Banii se calculează o singură dată** — `hubTenantBilling()` din `shared/hub.ts` derutează totaluri, restanțe (o factură neplătită este restantă când luna emiterii s-a încheiat) și următoarea zi de facturare dintr-un singur loc, deci KPI-ul, rândul și fișa clientului nu pot raporta sume diferite.
 - **Jurnalul operatorului** (`/api/hub/activity`) — fiecare mutație din hub scrie în `audit_log` (creare, editare, suspendare, rotație de licență, factură, alertă), iar consola îl citește ca listă de operațiuni, cu autor și oră. Nu există un al doilea jurnal de întreținut.
 - **Ștergerea unui client** — `DELETE /api/hub/clients/:id` refuză (409) dacă clientul are facturi emise: istoricul contabil rămâne, iar oprirea site-ului se face cu kill-switch-ul. Site-ul din portal nu este șters de hub; se șterge din dashboard, unde se curăță și media și ruta.
-- **Clienți & site-uri** — tabel cu firmă, domeniu, tip proiect (`ecommerce`/`booking`/`prezentare`), stare conexiune (ultimul ping), licență (**Arată**/**Ascunde**, **Rotește**, **Copiază**), comutator **Activ/Suspendat** (Kill-Switch) și acțiuni: **Administrează Site (Super Admin SSO)**, **Deschide Editorul Vizual (CMS)** — deschide editorul vizual al tenantului din portal (`/admin/?editSite=…&view=cms`), disponibil după ce site-ul există — **Editează** și **Creează site în portal** pentru domeniile care nu au încă tenant. Tipul `prezentare` creează un site cu blueprint-ul de prezentare, nu de programări.
+
+- **Clienți & site-uri** — tabel cu firmă, domeniu, tip proiect (`ecommerce`/`booking`/`prezentare`), stare conexiune (ultimul ping), licență (**Arată**/**Ascunde**, **Rotește**, **Copiază**), comutator **Activ/Suspendat** (Kill-Switch) și acțiuni: **Deschide admin-ul site-ului** (link SSO de 60 de secunde către `/admin` pe hostul site-ului), **Deschide Editorul Vizual (CMS)** — deschide editorul vizual al tenantului din portal (`/admin/?editSite=…&view=cms`), disponibil după ce site-ul există — **Editează** și **Creează site în portal** pentru domeniile care nu au încă tenant. Tipul `prezentare` creează un site cu blueprint-ul de prezentare, nu de programări.
+
 - **Licențe** — `vllora_live_<32 hex>`, afișate o dată la creare și apoi doar la cerere (**Arată licența**), pentru că în D1 stau criptate AES-GCM (cheia vine din `VLLORA_MASTER_SECRET`), iar căutarea se face pe un SHA-256. Un dump de bază de date nu oferă licențe funcționale. **Rotește licența** invalidează imediat cheia veche.
-- **Kill-Switch** — suspendarea scrie simultan în `clients.status` și în `sites.status`. Site-ul public află imediat din `POST /api/public/verify-license` (răspuns `{ status: 'suspended' }`, cod 403) și `/admin` se închide prin regula existentă.
-- **SSO** — `POST /api/hub/generate-sso` semnează cu HMAC-SHA256 (Web Crypto) un payload `{ domain, role: 'super_admin', exp }` valabil **60 de secunde** și întoarce `https://{store_domain}/admin?vllora_token=…`. Linkul se răscumpără pe domeniul clientului, într-o singură cerere, înainte de a servi shell-ul, și apoi redirecționează la `/admin/` fără token: linkul nu rămâne în istoric, iar un token de pe alt domeniu sau expirat răspunde `401`.
+- **Kill-Switch** — suspendarea scrie simultan în `clients.status` și în `sites.status`. Site-ul public află imediat din `POST /api/public/verify-license` (răspuns `{ status: 'suspended' }`, cod 403) și API-ul clientului răspunde `401` până la reactivare.
+- **SSO** — `POST /api/hub/generate-sso` semnează cu HMAC-SHA256 (Web Crypto) un payload `{ domain, role: 'super_admin', exp }` valabil **60 de secunde** și întoarce `https://{store_domain}/api/sso?vllora_token=…`. Linkul se răscumpără pe domeniul clientului într-o singură cerere și lasă o sesiune `Path=/` limitată la acel hostname: un token de pe alt domeniu sau expirat răspunde `401`.
 - **Facturare & SAGA** — **Emite Factură Acum** creează în Oblio factura de mentenanță pentru fiecare client activ cu tarif, cu `idempotencyKey` pe lună (re-apăsarea nu dublează nimic), salvează PDF-ul în R2 (`agency/{client}/invoices/…`) și trimite emailul prin Resend. Factura se poate descărca din hub doar cu sesiune; **Marchează încasat** înregistrează și încasarea în Oblio, ca exportul SAGA să rămână consistent (dacă Oblio refuză, factura rămâne neîncasată).
 - **Alerte tehnice** — site-urile trimit erorile la verificarea licenței; aceeași eroare nu se dublează (index unic pe `client_id, alert_type` cât timp alerta e deschisă), iar **Marchează Rezolvat** o închide.
 
@@ -233,9 +228,9 @@ const { status } = await response.json(); // 'active' | 'suspended' | 'unknown'
 
 ### Editorul de conținut (master și client)
 
-În `/admin/` → **Editează site-ul**, clientul poate edita prima pagină, secțiunea „Despre”, lista de servicii și prețuri, programul, contactul și galeria. Butoanele cu agrafă aleg imagini sau PDF-uri de pe dispozitiv, iar fișierele din bibliotecă pot fi refolosite. Previzualizarea din portal reprezintă conținutul, nu designul exact al site-ului public. Schimbările de text și referințele de media intră în conținutul public la **Publică modificările**; fișierele încărcate în bibliotecă sunt publice prin link chiar înainte de publicare. Un PDF este servit ca descărcare, nu redat în portal.
+În `/portal-admin/` → client → **Editează site-ul**, staff-ul poate edita prima pagină, secțiunea „Despre”, lista de servicii și prețuri, programul, contactul și galeria. Butoanele cu agrafă aleg imagini sau PDF-uri de pe dispozitiv, iar fișierele din bibliotecă pot fi refolosite. Previzualizarea din portal reprezintă conținutul, nu designul exact al site-ului public. Schimbările de text și referințele de media intră în conținutul public la **Publică modificările**; fișierele încărcate în bibliotecă sunt publice prin link chiar înainte de publicare. Un PDF este servit ca descărcare, nu redat în portal.
 
-În panoul master, alege clientul → **Conținut site (CMS)** → **Deschide editorul vizual**, sau din `/portal-admin/` → client → **Editează site-ul** sau, din `/admin/`, butonul **Editează site-ul**.
+În panoul master, alege clientul → **Conținut site (CMS)** → **Deschide editorul vizual**, sau din `/portal-admin/` → client → **Editează site-ul**.
 
 Editorul se deschide pe **previzualizarea mare** a site-ului real: cadrul ocupă toată lățimea, cu comutator **Desktop/Telefon** și bara de sus care arată dacă există **Modificări nepublicate**. Butonul **Editează în pagină** transformă previzualizarea în editor: treci cu mouse-ul peste un text și apare conturul, apeși pe el, îl corectezi direct în cadru și textul intră în câmpul corespunzător (inclusiv textele paginilor colectate din site). Pentru formulare complete — liste de servicii, program, produse, contact, pagini — butonul **Editor pe secțiuni** revine la editorul cu câmpuri, unde fiecare modificare ajunge în cadru în timp ce tastați, nu doar la prima încărcare. Pe ecrane late poți ține ambele alături (**Previzualizare alături**, doar peste 1100px, ca să nu înghesuie câmpurile), iar **Previzualizare pe tot ecranul** deschide cadrul pe tot ecranul. Aceeași previzualizare afișează și rezultatul **Importă de pe site**, înainte de publicare. Ambele panouri folosesc aceeași înregistrare CMS și verifică versiunea la publicare; modificarea facturării nu rescrie conținutul. Nu este necesară o migrare nouă. `GET /api/content?site=domeniu-client.ro` furnizează și `heroMedia`, `gallery`, `documents`, `services` și `hours`; `images` rămâne disponibil pentru site-urile care folosesc câmpul de galerie vechi. Un site static trebuie să citească aceste date ca să reflecte schimbările: vezi [adaptorul pentru pagina publică](integrations/static-cms/README.md). Site-ul nu este modificat automat, iar editorul nu rescrie codul HTML/CSS sau logica de programare.
 

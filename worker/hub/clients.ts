@@ -52,7 +52,7 @@ type Row = {
 const select = `SELECT c.*,s.status AS site_status FROM clients c
 LEFT JOIN sites s ON s.id=c.site_id`;
 
-export function clientView(row: Row): HubClient {
+function clientView(row: Row): HubClient {
   return {
     id: row.id,
     company_name: row.company_name,
