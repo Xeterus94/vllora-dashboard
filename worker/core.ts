@@ -130,15 +130,19 @@ export const audit = (
   // Who really did it, when `actor` is only the account that holds the session
   // (an agency SSO session runs as the site's own account).
   actorLabel: string | null = null,
+  // What the action was about (an integration provider, a user id). Kept apart
+  // from the action name so a report can group by subject.
+  subject: string | null = null,
 ) =>
   stmt(
     env,
-    'INSERT INTO audit_log(actor_id,site_id,action,at,actor_label) VALUES(?,?,?,?,?)',
+    'INSERT INTO audit_log(actor_id,site_id,action,at,actor_label,subject) VALUES(?,?,?,?,?,?)',
     actor,
     site,
     action,
     Date.now(),
     actorLabel,
+    subject,
   );
 export const encode = (data: Uint8Array) =>
   Array.from(data, (b) => b.toString(16).padStart(2, '0')).join('');

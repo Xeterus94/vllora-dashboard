@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { PORTAL_ADMIN_PATH } from '../shared/portal-paths';
+import { portalIcon } from '../shared/portal-brand';
 import { storedPermissions, type Permission } from '../shared/permissions';
 import { admin } from './admin';
+import { integrations } from './integrations';
 import { auth, bootstrap, requireRole } from './auth';
 import { hubAlerts } from './hub/alerts';
 import { hubAuth, requireHub } from './hub/auth';
@@ -162,6 +164,39 @@ const allow = (c: Ctx, permission: Permission) => {
 portal.get('/me', (c) =>
   c.json({ site: siteView(c.env, c.get('tenant')!) }),
 );
+// What a site's own dashboard needs to look like the site: the name, the mark
+// and the colours saved in Vllora. Same data as /me, reshaped with the fallback
+// the platform already uses (logo → favicon → initials → platform mark), so a
+// local dashboard never has to reimplement it. Requires a session: the brand of
+// a site is not public information (the public API carries content only).
+portal.get('/branding', (c) => {
+  const site = c.get('tenant')!,
+    view = siteView(c.env, site, false, '');
+  return c.json({
+    name: view.name,
+    // `logo_url` is the effective mark; the fallback chain is described, not
+    // returned as a second logo, so the caller renders `logo_url` only.
+    logo_url: portalIcon(
+      { name: view.name, primary_color: view.primary_color, logo_url: view.logo_url, favicon_url: view.favicon_url },
+      PLATFORM_MARK,
+    ),
+    favicon_url: view.favicon_url,
+    colors: {
+      primary: view.primary_color,
+      secondary: view.secondary_color,
+      accent: view.accent_color,
+    },
+    scheme: view.scheme,
+    site_type: view.site_type,
+    // Explicit, so a dashboard can say „sigla platformei" instead of pretending
+    // the site has its own mark.
+    fallback: {
+      logo: view.logo_url ? 'site' : view.favicon_url ? 'favicon' : 'initials',
+      colors: 'default',
+    },
+    platform_mark: PLATFORM_MARK,
+  });
+});
 portal.get('/stats', async (c) => {
   allow(c, 'stats');
   return c.json(await trafficStats(c.env, tenantId(c), range(c)));
@@ -209,6 +244,7 @@ portal.delete('/media/:id', (c) => {
   allow(c, 'media');
   return removeImage(c, tenantId(c), c.req.param('id'));
 });
+portal.route('/', integrations);
 api.route('/portal', portal);
 worker.route('/api', api);
 worker.get('/track.js', (c) => {
@@ -258,6 +294,9 @@ worker.on(['GET', 'HEAD'], '/', (c) => {
   return shell(c, '/master/index.html');
 });
 const portalAdminPrefix = PORTAL_ADMIN_PATH.slice(0, -1);
+// The platform's own mark, the last resort of the fallback chain. A site's
+// dashboard gets the path, not a copy of the asset.
+const PLATFORM_MARK = '/portal-admin/assets/vllora-logo.svg';
 const staffOnly = (c: Ctx, handler: () => Response | Promise<Response>) =>
   c.get('tenant') ? fail(404, 'Ruta nu există.') : handler();
 // The agency hub is a platform-host page: a client site must never serve it, and
