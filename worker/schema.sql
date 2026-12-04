@@ -15,9 +15,12 @@ CREATE TABLE users (
 CREATE INDEX users_site ON users(client_id);
 CREATE UNIQUE INDEX singleton_master ON users(role) WHERE role='super_admin';
 CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- host TEXT NOT NULL, password_version INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+ host TEXT NOT NULL, password_version INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+ -- 'client' = contul site-ului; 'agency' = link SSO emis de agenție. `actor`
+ -- păstrează identitatea operatorului, fiindcă user_id e al site-ului.
+ kind TEXT NOT NULL DEFAULT 'client', actor TEXT);
 CREATE INDEX sessions_user ON sessions(user_id);
-CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT, site_id TEXT, action TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT, site_id TEXT, action TEXT NOT NULL, at INTEGER NOT NULL, actor_label TEXT);
 CREATE TABLE daily_stats (site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, day TEXT NOT NULL,
  visitors INTEGER NOT NULL, pageviews INTEGER NOT NULL, sessions INTEGER NOT NULL, bounces INTEGER NOT NULL, PRIMARY KEY(site_id,day));
 CREATE TABLE top_pages_daily (site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, day TEXT NOT NULL,

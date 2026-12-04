@@ -90,7 +90,16 @@ export interface User {
 }
 export type Bindings = {
   Bindings: Env;
-  Variables: { host: string; tenant: Site | null; user: User; session: string };
+  Variables: {
+    host: string;
+    tenant: Site | null;
+    user: User;
+    session: string;
+    // True when the session came from an agency SSO link, not from the site's
+    // own login. Drives the password rule and the audit label.
+    agency: boolean;
+    actor: string;
+  };
 };
 export type Ctx = Context<Bindings>;
 export const fail = (
@@ -118,14 +127,18 @@ export const audit = (
   action: string,
   actor: string | null,
   site: string | null,
+  // Who really did it, when `actor` is only the account that holds the session
+  // (an agency SSO session runs as the site's own account).
+  actorLabel: string | null = null,
 ) =>
   stmt(
     env,
-    'INSERT INTO audit_log(actor_id,site_id,action,at) VALUES(?,?,?,?)',
+    'INSERT INTO audit_log(actor_id,site_id,action,at,actor_label) VALUES(?,?,?,?,?)',
     actor,
     site,
     action,
     Date.now(),
+    actorLabel,
   );
 export const encode = (data: Uint8Array) =>
   Array.from(data, (b) => b.toString(16).padStart(2, '0')).join('');

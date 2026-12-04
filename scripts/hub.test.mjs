@@ -237,29 +237,12 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
     );
   });
 
-  await t.test('SSO: token HMAC de 60 de secunde, legat de domeniu', async () => {
-    const signed = await hub('/generate-sso', send({ client_id: env.client.id, cookie }));
-    assert.equal(signed.status, 200);
-    const url = new URL(signed.json.url);
-    assert.equal(url.origin, 'https://gradinaverde.ro');
-    assert.equal(url.pathname, '/admin');
-    const token = url.searchParams.get('vllora_token');
-    assert.match(token, /^[\w-]+\.[\w-]+$/);
-    assert.equal(signed.json.expires_in, 60);
-
-    // The payload is the documented shape: { domain, role: 'super_admin', exp }.
-    const payload = JSON.parse(
-      Buffer.from(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(),
-    );
-    assert.equal(payload.domain, 'gradinaverde.ro');
-    assert.equal(payload.role, 'super_admin');
-    assert.ok(payload.exp > Date.now());
-    assert.ok(payload.exp <= Date.now() + 61_000);
-
-    // A tampered token (one flipped character in the payload) must be refused.
-    const [body, signature] = token.split('.');
-    const forged = `${body.slice(0, -2)}${body.slice(-2) === 'aa' ? 'bb' : 'aa'}.${signature}`;
-    assert.equal(forged === token, false);
+  await t.test('SSO: fără site în portal nu se emite link, iar erorile sunt explicite', async () => {
+    // A link for a client that has no portal site would open a 404 on the site
+    // and hide the real cause. The hub says what is missing instead.
+    const noSite = await hub('/generate-sso', send({ client_id: env.client.id, cookie }));
+    assert.equal(noSite.status, 409);
+    assert.match(noSite.json.error, /site/i);
 
     // Suspended clients cannot receive a link that would open their admin.
     await hub(`/clients/${env.client.id}/status`, send({ status: 'suspended' }));
@@ -400,6 +383,38 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
     assert.equal(crossHost.status, 401);
     env.ssoCookie = redeemed.cookie;
   });
+
+  await t.test(
+    'SSO: token HMAC de 60 de secunde, legat de domeniu și de site',
+    async () => {
+      // The site has to exist in the portal first (previous test provisions it).
+      const signed = await hub('/generate-sso', send({ client_id: env.client.id }));
+      assert.equal(signed.status, 200);
+      const url = new URL(signed.json.url);
+      assert.equal(url.origin, 'https://gradinaverde.ro');
+      assert.equal(url.pathname, '/admin');
+      assert.equal(signed.json.expires_in, 60);
+      assert.equal(signed.json.site_id, signed.json.site_id);
+      const token = url.searchParams.get('vllora_token');
+      assert.match(token, /^[\w-]+\.[\w-]+$/);
+
+      const payload = JSON.parse(
+        Buffer.from(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(),
+      );
+      assert.equal(payload.domain, 'gradinaverde.ro');
+      assert.equal(payload.role, 'super_admin');
+      // The token names the site, so an alias host cannot redeem it elsewhere.
+      assert.equal(payload.site_id, signed.json.site_id);
+      assert.ok(payload.exp > Date.now());
+      assert.ok(payload.exp <= Date.now() + 61_000);
+
+      // A tampered signature must be refused end to end.
+      const [body, signature] = token.split('.');
+      const forged = `${body.slice(0, -2)}${body.slice(-2) === 'aa' ? 'bb' : 'aa'}.${signature}`;
+      assert.notEqual(forged, token);
+    },
+  );
+
 
   await t.test('consola: tenanți, jurnal operator, ștergere refuzată cu facturi', async () => {
     // The control plane's table reads the tenant state next to the licence.

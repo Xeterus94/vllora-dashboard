@@ -96,27 +96,36 @@ export async function authenticate(c: Ctx) {
     return fail(401, 'Autentificare necesară.');
   const digest = await hash(raw),
     tenant = c.get('tenant');
-  const user = await stmt(
+  const row = await stmt(
     c.env,
-    `SELECT u.* FROM sessions x JOIN users u ON x.user_id=u.id
+    `SELECT u.*, x.kind AS session_kind, x.actor AS session_actor FROM sessions x JOIN users u ON x.user_id=u.id
     WHERE x.token_hash=? AND x.host=? AND x.expires_at>? AND x.password_version=u.password_version AND ${scope(tenant)}`,
     digest,
     c.get('host'),
     Date.now(),
     ...(tenant ? [tenant.id] : []),
-  ).first<User>();
-  if (!user || (tenant && tenant.status !== 'active'))
+  ).first<User & { session_kind?: string; session_actor?: string | null }>();
+  if (!row || (tenant && tenant.status !== 'active'))
     return fail(401, 'Sesiune expirată sau indisponibilă.');
-  c.set('user', user);
+  const agency = row.session_kind === 'agency';
+  const { session_kind: _kind, session_actor, ...user } = row;
+  c.set('user', user as User);
   c.set('session', digest);
-  return user;
+  c.set('agency', agency);
+  if (agency) c.set('actor', session_actor || 'agentie');
+  return user as User;
 }
 export async function requireRole(c: Ctx, role: User['role']) {
   const u = await authenticate(c);
-  if (u.role !== role || u.must_change_password)
+  // The password-change rule exists for client accounts. An agency SSO session
+  // runs as the site's account, which may still carry must_change_password=1
+  // (that is how provisioning creates it), so the operator would be blocked
+  // from the very screen the link was generated for.
+  const mustChange = u.must_change_password && !c.get('agency');
+  if (u.role !== role || mustChange)
     fail(
       403,
-      u.must_change_password
+      mustChange
         ? 'Schimbă parola pentru a continua.'
         : 'Acces interzis.',
     );
@@ -132,7 +141,11 @@ const identity = (c: Ctx, user: User) => {
           ...(user.must_change_password ? { notes: '' } : {}),
         }
       : null,
-    must_change_password: Boolean(user.must_change_password),
+    // An agency session is not the client's account: it must not be asked to
+    // change the client's password.
+    must_change_password:
+      Boolean(user.must_change_password) && !c.get('agency'),
+    access: c.get('agency') ? 'agency' : 'client',
   };
 };
 export const auth = new Hono<Bindings>();
@@ -168,7 +181,7 @@ auth.post('/login', async (c) => {
   const [inserted] = await c.env.DB.batch([
     stmt(
       c.env,
-      `INSERT INTO sessions SELECT ?,id,?,password_version,? FROM users WHERE id=? AND password_version=?
+      `INSERT INTO sessions(token_hash,user_id,host,password_version,expires_at) SELECT ?,id,?,password_version,? FROM users WHERE id=? AND password_version=?
       AND (client_id IS NULL OR EXISTS(SELECT 1 FROM sites s JOIN site_hosts h ON h.site_id=s.id WHERE s.id=users.client_id AND s.status='active' AND h.host=?))`,
       digest,
       host,
@@ -237,7 +250,7 @@ auth.post('/change-password', async (c) => {
     ),
     stmt(
       c.env,
-      `INSERT INTO sessions SELECT ?,id,?,?,? FROM users WHERE id=? AND password_version=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND user_id=users.id AND password_version=?)`,
+      `INSERT INTO sessions(token_hash,user_id,host,password_version,expires_at) SELECT ?,id,?,?,? FROM users WHERE id=? AND password_version=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND user_id=users.id AND password_version=?)`,
       digest,
       c.get('host'),
       u.password_version + 1,
