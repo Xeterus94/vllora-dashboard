@@ -175,6 +175,11 @@ CREATE TABLE site_integrations (
 
 ## 5. Plan de implementare (pași mici, un commit fiecare)
 
+**Stare: pașii 1–7 livrați pe branch** (`arena/f64d5a5d-vllora-dashboard`).
+Contractul final: `docs/contract-dashboard-local.md`. Rămân doar operațiunile
+manuale din §6.
+
+
 | Pas | Conținut | Risc |
 |---|---|---|
 | 0 | Decizia A/B din §3 + confirmarea stocării secretelor din §4.5 | — |

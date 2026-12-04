@@ -135,6 +135,34 @@ Reguli:
 - După upload, selectează imaginea pentru câmpul dorit (`logoMedia`,
   `heroMedia`, `products[].image`) și publică prin Pasul 3.
 
+── PASUL 4b. Branding și integrări (dacă panoul trebuie să arate ca site-ul)
+
+Branding (cere sesiune; nu e public):
+- `GET /api/portal/branding` → `{ name, logo_url, favicon_url, colors{primary,
+  secondary,accent}, scheme, site_type, fallback{logo,colors}, platform_mark }`
+- `logo_url` e deja lanțul complet: logo → favicon → inițiale pe culoarea
+  site-ului → sigla Vllora. Nu mai adăuga tu alt fallback.
+- `fallback.logo` spune ce s-a folosit (`site` / `favicon` / `initials`).
+  `platform_mark` e sigla Vllora: folosește-o doar dacă vrei să arăți că
+  panoul e găzduit de Vllora, niciodată în locul siglei site-ului.
+- Aplică `colors` ca variabile CSS (`--brand-primary` etc.) și `scheme` ca
+  `color-scheme`, ca panoul să nu fie alb pe un site întunecat.
+
+Integrări (permisiunea `integrations`; altfel 403):
+- `GET /api/portal/integrations` → `{ providers:['saga','awb','oblio','custom'],
+  statuses:[...], integrations:[{ provider, label, status, capabilities[],
+  config{}, secret:{configured,hint}, last_error, updated_at }] }`
+- `PUT /api/portal/integrations/:provider` cu `{ label, capabilities[],
+  config{}, secret?, status? }`. `secret` se scrie o dată și **nu se mai
+  citește**: răspunsul conține doar `secret.configured` și `secret.hint`
+  (ultimele 4 caractere). Nu pune secretul în `config`: serverul refuză
+  cheile care par credențiale (`api_key`, `token`, `password`, …).
+- `DELETE /api/portal/integrations/:provider`.
+- `POST /api/portal/integrations/:provider/test` răspunde **501** cât timp
+  furnizorul nu are modul de verificare. Afișează motivul, nu inventa un
+  rezultat de test.
+- Nu afișa niciodată `secret_cipher`; nici măcar în „mod dezvoltator”.
+
 ── PASUL 5. Statistici (opțional, dacă tipul site-ului o cere)
 - Trafic: `GET /api/portal/stats?days=7|30|90|365`
   → `{ days: [{ day, visitors, pageviews, sessions, bounces }], topPages:
@@ -195,6 +223,11 @@ Rulează și raportează rezultatul acestor verificări:
 | PUT cu revision vechi | 409, fără pierdere de date |
 | GET /api/portal/media fără permisiune | 403 |
 | upload de 9 MB | respins înainte de request, cu mesaj clar |
+| `GET /api/portal/branding` fără sesiune | 401 |
+| branding pe două site-uri | nume și culori diferite |
+| `PUT` fără permisiunea `integrations` | 403 |
+| secret scris în `config` | 400, cu mesaj despre câmpul `secret` |
+| listă de integrări | nu conține secretul, doar `hint` |
 | GET / (site public) | neschimbat |
 | GET /admin/ | 404 (normal) |
 

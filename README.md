@@ -5,7 +5,7 @@ Un singur Worker, `vllora-dashboard`, publică din acest repository panoul maste
 | Interfață | Adresă | Rol |
 | --- | --- | --- |
 | **Panoul master complet** | [vllora-dashboard.ionstefan0904.workers.dev](https://vllora-dashboard.ionstefan0904.workers.dev/) | Designul original, cu portofoliu, MRR, abonamente, CMS, setările studioului și modul demo. |
-| **API client** | `https://domeniul-clientului.ro/api/*` | Fără interfață proprie: site-ul clientului se conectează la `/api/auth/*` și `/api/portal/*`. Vechiul portal `/admin` a fost eliminat. |
+| **API client** | `https://domeniul-clientului.ro/api/*` | Site-ul clientului își servește propriul `/admin` și se conectează la `/api/auth/*` și `/api/portal/*`. Contractul: [docs/contract-dashboard-local.md](docs/contract-dashboard-local.md). |
 | **Administrare portaluri client** | [vllora-dashboard…workers.dev/portal-admin/](https://vllora-dashboard.ionstefan0904.workers.dev/portal-admin/) | Operațiuni de staff pentru portaluri: înregistrarea site-ului, accesul clientului, branding, media, metrici și jurnal. |
 
 Panoul master nu redirecționează spre vechiul proiect Pages și nu apelează Worker-ul `dashboard-master`. Site-urile din portofoliu și portalurile folosesc aceleași înregistrări din D1 (`vllora_backoffice`).
