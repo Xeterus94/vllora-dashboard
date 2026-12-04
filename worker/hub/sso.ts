@@ -111,7 +111,12 @@ const SSO_COOKIE = 'vllora_sso';
 
 export const hubSso = new Hono<Bindings>();
 
-hubSso.post('/generate-sso', async (c) => {
+// Documented name for the same operation, used by the master dashboard's
+// „Deschide admin-ul site-ului” action. Kept next to generate-sso so the two can
+// never drift apart.
+hubSso.post('/generate-sso', (c) => generateSso(c));
+
+async function generateSso(c: Ctx, clientIdOverride?: string) {
   await requireHub(c);
   const secret = c.env.VLLORA_MASTER_SECRET;
   if (!secret || secret.length < 32)
@@ -119,8 +124,11 @@ hubSso.post('/generate-sso', async (c) => {
       503,
       'Cheia SSO lipsește sau este prea scurtă (VLLORA_MASTER_SECRET, minim 32 de caractere).',
     );
-  const body = await json(c, 4096),
-    clientId = typeof body.client_id === 'string' ? body.client_id : '';
+  // The body form is the documented one; the path form exists so a link can be
+  // addressed as /clients/:id/admin-link.
+  const body = await json(c, 4096).catch(() => ({}) as Record<string, unknown>),
+    clientId =
+      clientIdOverride ?? (typeof body.client_id === 'string' ? body.client_id : '');
   if (!clientId) return fail(400, 'Alege clientul pentru care generezi linkul.');
   const client = await c.env.DB.prepare(
     `SELECT c.id,c.store_domain,c.status,c.site_id,s.domain,s.portal_host,s.status AS site_status
@@ -179,7 +187,11 @@ hubSso.post('/generate-sso', async (c) => {
     domain: host,
     site_id: client.site_id,
   });
-});
+}
+
+// Documented name for the same operation, used by the master dashboard's
+// „Deschide admin-ul site-ului” action: POST /api/hub/clients/:id/admin-link.
+hubSso.post('/clients/:id/admin-link', (c) => generateSso(c, c.req.param('id')));
 
 // The tenant side: turns a signed token into a real super_admin session. This is
 // the half that makes the link in the hub actually work on the client's domain.

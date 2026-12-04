@@ -408,6 +408,12 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
       assert.ok(payload.exp > Date.now());
       assert.ok(payload.exp <= Date.now() + 61_000);
 
+      // The documented alias hands out the same kind of link.
+      const aliased = await hub(`/clients/${env.client.id}/admin-link`, send({}));
+      assert.equal(aliased.status, 200);
+      assert.equal(new URL(aliased.json.url).hostname, 'gradinaverde.ro');
+      assert.equal(aliased.json.site_id, signed.json.site_id);
+
       // A tampered signature must be refused end to end.
       const [body, signature] = token.split('.');
       const forged = `${body.slice(0, -2)}${body.slice(-2) === 'aa' ? 'bb' : 'aa'}.${signature}`;
