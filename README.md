@@ -155,7 +155,9 @@ curl -X POST https://portal.domeniu.ro/api/collect-event \
 | --- | --- |
 | `/api/auth/{login,me,logout,change-password,forgot-password,reset-password,sessions/revoke-all}` | identic, cu sesiune limitată la hostname-ul site-ului |
 | `PATCH /api/auth/recovery-email` | — |
+
 | `/api/admin/{overview,sites,audit}`, `/api/admin/sites/:id/{users,stats,metrics,metrics-key,media,refresh-branding,sync-route}` | `/api/portal/{me,stats,metrics,media}`, `GET/PUT /api/portal/content`, `PATCH /api/portal/site` |
+
 | `/api/hub/{auth/login,auth/logout,auth/me,overview,clients,tenants,invoices,alerts,activity,generate-sso}`, `DELETE /api/hub/clients/:id`, `/api/hub/clients/:id/activity` | — (`/hub/` doar pe hostname-ul platformei) |
 | `/api/oauth/{providers,start/google,callback}` (public: login cu Google) | — |
 | `POST /api/public/verify-license` (public, `Authorization: Bearer vllora_live_…`) | — |
@@ -175,7 +177,9 @@ O consolă separată pentru agenție, pe hostname-ul platformei: clienți, licen
 - **Banii se calculează o singură dată** — `hubTenantBilling()` din `shared/hub.ts` derutează totaluri, restanțe (o factură neplătită este restantă când luna emiterii s-a încheiat) și următoarea zi de facturare dintr-un singur loc, deci KPI-ul, rândul și fișa clientului nu pot raporta sume diferite.
 - **Jurnalul operatorului** (`/api/hub/activity`) — fiecare mutație din hub scrie în `audit_log` (creare, editare, suspendare, rotație de licență, factură, alertă), iar consola îl citește ca listă de operațiuni, cu autor și oră. Nu există un al doilea jurnal de întreținut.
 - **Ștergerea unui client** — `DELETE /api/hub/clients/:id` refuză (409) dacă clientul are facturi emise: istoricul contabil rămâne, iar oprirea site-ului se face cu kill-switch-ul. Site-ul din portal nu este șters de hub; se șterge din dashboard, unde se curăță și media și ruta.
-- **Clienți & site-uri** — tabel cu firmă, domeniu, tip proiect (`ecommerce`/`booking`/`prezentare`), stare conexiune (ultimul ping), licență (**Arată**/**Ascunde**, **Rotește**, **Copiază**), comutator **Activ/Suspendat** (Kill-Switch) și acțiuni: **Administrează Site (Super Admin SSO)**, **Deschide Editorul Vizual (CMS)** — deschide editorul vizual al tenantului din `/portal-admin/` (`?editSite=…&view=cms`), disponibil după ce site-ul există — **Editează** și **Creează site în portal** pentru domeniile care nu au încă tenant. Tipul `prezentare` creează un site cu blueprint-ul de prezentare, nu de programări.
+
+- **Clienți & site-uri** — tabel cu firmă, domeniu, tip proiect (`ecommerce`/`booking`/`prezentare`), stare conexiune (ultimul ping), licență (**Arată**/**Ascunde**, **Rotește**, **Copiază**), comutator **Activ/Suspendat** (Kill-Switch) și acțiuni: **Deschide admin-ul site-ului** (link SSO de 60 de secunde către `/admin` pe hostul site-ului), **Deschide Editorul Vizual (CMS)** — deschide editorul vizual al tenantului din portal (`/admin/?editSite=…&view=cms`), disponibil după ce site-ul există — **Editează** și **Creează site în portal** pentru domeniile care nu au încă tenant. Tipul `prezentare` creează un site cu blueprint-ul de prezentare, nu de programări.
+
 - **Licențe** — `vllora_live_<32 hex>`, afișate o dată la creare și apoi doar la cerere (**Arată licența**), pentru că în D1 stau criptate AES-GCM (cheia vine din `VLLORA_MASTER_SECRET`), iar căutarea se face pe un SHA-256. Un dump de bază de date nu oferă licențe funcționale. **Rotește licența** invalidează imediat cheia veche.
 - **Kill-Switch** — suspendarea scrie simultan în `clients.status` și în `sites.status`. Site-ul public află imediat din `POST /api/public/verify-license` (răspuns `{ status: 'suspended' }`, cod 403) și API-ul clientului răspunde `401` până la reactivare.
 - **SSO** — `POST /api/hub/generate-sso` semnează cu HMAC-SHA256 (Web Crypto) un payload `{ domain, role: 'super_admin', exp }` valabil **60 de secunde** și întoarce `https://{store_domain}/api/sso?vllora_token=…`. Linkul se răscumpără pe domeniul clientului într-o singură cerere și lasă o sesiune `Path=/` limitată la acel hostname: un token de pe alt domeniu sau expirat răspunde `401`.

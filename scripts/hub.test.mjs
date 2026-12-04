@@ -384,6 +384,7 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
     env.ssoCookie = redeemed.cookie;
   });
 
+
   await t.test(
     'SSO: token HMAC de 60 de secunde, legat de domeniu și de site',
     async () => {
@@ -420,6 +421,7 @@ test('hub: sesiune KV, licențe, kill-switch, SSO și facturare Oblio', { timeou
       assert.notEqual(forged, token);
     },
   );
+
 
 
   await t.test('consola: tenanți, jurnal operator, ștergere refuzată cu facturi', async () => {

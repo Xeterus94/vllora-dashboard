@@ -118,7 +118,9 @@ const startOfMonth = (value: number) => {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
 };
 
+
 const nextBillingDay = (billingDay: number, from = new Date()) => {
+
   const day = Math.min(28, Math.max(1, Math.round(billingDay) || 1));
   const candidate = new Date(
     from.getFullYear(),
