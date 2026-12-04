@@ -201,7 +201,8 @@ export function HubDashboard({
         const result = await hubApi.sso(client.id);
         // Inside the click's task, or the popup blocker refuses the window.
         window.open(result.url, '_blank', 'noopener,noreferrer');
-        return `Link SSO generat pentru ${result.domain} (valabil ${result.expires_in} secunde).`;
+        // Says where it goes and for how long: the link is not a permanent key.
+        return `Se deschide https://${result.domain}/admin cu o sesiune de agenție (link valabil ${result.expires_in} secunde).`;
       } finally {
         setBusy('');
       }
